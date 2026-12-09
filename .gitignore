@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+uploads/
+data/
+storage/
+*.log
+*.swp
+*.swo
+*.pem
+*.key
+*.db
+*.sqlite
+*.sqlite3
