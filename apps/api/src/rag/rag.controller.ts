@@ -17,14 +17,12 @@ import {
 import {
   IsIn,
   IsInt,
-  IsNumber,
   IsString,
   IsUUID,
   Matches,
   Max,
   MaxLength,
   Min,
-  ValidateIf,
 } from 'class-validator';
 import type { Response } from 'express';
 import {
@@ -33,9 +31,10 @@ import {
 } from '../collections/collections-api-key.guard';
 import { MAX_QUERY_CHARACTERS } from '../embeddings/embedding-types';
 import { PROVIDERS, ProviderId } from '../llm/llm.types';
+import { RetrievalParametersDto } from '../retrieval/retrieval.dto';
 import { RagQuestion, RagService } from './rag.service';
 
-class AskRagDto implements RagQuestion {
+class AskRagDto extends RetrievalParametersDto implements RagQuestion {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   collectionId!: string;
@@ -55,17 +54,6 @@ class AskRagDto implements RagQuestion {
   @Min(1)
   @Max(20)
   topK = 8;
-
-  @ApiPropertyOptional({
-    minimum: -1,
-    maximum: 1,
-    description: 'Optional stricter cosine threshold',
-  })
-  @ValidateIf((_dto, value) => value !== undefined)
-  @IsNumber()
-  @Min(-1)
-  @Max(1)
-  minSimilarity?: number;
 }
 
 @ApiTags('rag')

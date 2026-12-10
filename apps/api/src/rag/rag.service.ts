@@ -4,12 +4,13 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { SemanticSearchService } from '../embeddings/semantic-search.service';
 import { EmbeddingError } from '../embeddings/embedding-types';
 import { llmErrors } from '../llm/llm-http';
 import { LlmLimits } from '../llm/llm-limits';
 import { LlmService } from '../llm/llm.service';
 import { LlmError, ProviderId } from '../llm/llm.types';
+import { RetrievalService } from '../retrieval/retrieval.service';
+import { RetrievalMode } from '../retrieval/retrieval.types';
 import { RAG_CONFIG, RagConfig } from './rag.config';
 import { assembleContext } from './rag-context';
 import { abstain, validateAnswer } from './rag-output';
@@ -21,6 +22,8 @@ export interface RagQuestion {
   question: string;
   topK: number;
   minSimilarity?: number;
+  mode?: RetrievalMode;
+  rerank?: boolean;
 }
 
 @Injectable()
@@ -28,7 +31,7 @@ export class RagService {
   private readonly requests = new LlmLimits();
 
   constructor(
-    private readonly semantic: SemanticSearchService,
+    private readonly retrievalService: RetrievalService,
     private readonly llm: LlmService,
     @Inject(RAG_CONFIG) private readonly config: RagConfig,
   ) {}
@@ -51,11 +54,13 @@ export class RagService {
         signal.throwIfAborted();
         this.requests.recordAttempt();
         stage = 'retrieval';
-        const result = await this.semantic.retrieve(
+        const result = await this.retrievalService.retrieve(
           input.collectionId,
           input.question,
-          input.topK,
           {
+            mode: input.mode ?? 'vector',
+            rerank: input.rerank,
+            topK: input.topK,
             signal,
             minimum: (model) =>
               Math.max(
@@ -66,6 +71,11 @@ export class RagService {
         );
         const retrieval = {
           collectionId: input.collectionId,
+          requestedMode: result.requestedMode,
+          mode: result.mode,
+          degraded: result.degraded,
+          reranked: result.reranked,
+          candidateCounts: result.candidateCounts,
           embeddingModelId: result.modelId,
           threshold: result.threshold,
           retrieved: result.hits.length,
@@ -95,7 +105,7 @@ export class RagService {
         const hits = context.sources.map((source) => source.hit);
         const check = async () => {
           if (
-            !(await this.semantic.evidenceIsCurrent(
+            !(await this.retrievalService.evidenceIsCurrent(
               input.collectionId,
               result.modelId,
               hits,

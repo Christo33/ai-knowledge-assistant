@@ -26,6 +26,12 @@ export interface EvidenceHit extends SearchHit {
   page?: number;
 }
 
+export class NoActiveEmbeddingModel extends ConflictException {
+  constructor() {
+    super('No active embedding model');
+  }
+}
+
 interface EvidenceOptions {
   signal: AbortSignal;
   minimum: (model: EmbeddingIdentity) => number;
@@ -103,7 +109,7 @@ export class SemanticSearchService {
     if (!collection) throw new NotFoundException('Collection not found');
     const settingsBefore = collection.embeddingSettings;
     const model = settingsBefore?.activeModel;
-    if (!model) throw new ConflictException('No active embedding model');
+    if (!model) throw new NoActiveEmbeddingModel();
     const minimum = options?.minimum(model) ?? -1;
     const eligible = eligibleDocuments(collectionId, model.id);
     if (options) {

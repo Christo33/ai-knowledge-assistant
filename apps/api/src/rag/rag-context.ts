@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { EvidenceHit } from '../embeddings/semantic-search.service';
 import { estimateInputTokens } from '../llm/llm.service';
 import { MAX_OUTPUT_TOKENS } from '../llm/llm.types';
+import type { RetrievalHit } from '../retrieval/retrieval.types';
 import { RAG_OUTPUT_FORMAT, RAG_PROMPT } from './rag-prompt';
 
 export interface Citation {
@@ -15,13 +16,16 @@ export interface Citation {
   page?: number;
   start: number;
   end: number;
-  similarity: number;
+  similarity?: number;
+  retrieval?: RetrievalHit['methods'];
 }
 
-export interface ContextSource {
+type ContextHit = EvidenceHit | RetrievalHit;
+
+export interface ContextSource<T extends ContextHit = ContextHit> {
   citation: Citation;
   excerpt: string;
-  hit: EvidenceHit;
+  hit: T;
 }
 
 function normalize(text: string) {
@@ -32,7 +36,7 @@ function safeFilename(filename: string) {
   return /[\p{Cc}\p{Cf}/\\]/u.test(filename) ? 'document' : filename;
 }
 
-function uncoveredExcerpt(hit: EvidenceHit, selected: ContextSource[]) {
+function uncoveredExcerpt(hit: ContextHit, selected: ContextSource[]) {
   const text = Array.from(hit.content);
   let start = hit.start;
   let end = start + text.length;
@@ -79,14 +83,14 @@ function message(question: string, sources: ContextSource[]) {
   });
 }
 
-export function assembleContext(
+export function assembleContext<T extends ContextHit>(
   question: string,
-  hits: EvidenceHit[],
+  hits: T[],
   contextTokens: number,
   modelContextTokens: number,
   nonce = randomBytes(6).toString('hex'),
 ) {
-  const sources: ContextSource[] = [];
+  const sources: ContextSource<T>[] = [];
   const request = {
     system: RAG_PROMPT.system,
     user: message(question, []),
@@ -105,7 +109,7 @@ export function assembleContext(
     const { start, end, excerpt } = uncoveredExcerpt(hit, sources);
     const normalized = normalize(excerpt);
     if (!normalized || duplicate(normalized, sources)) continue;
-    const source: ContextSource = {
+    const source: ContextSource<T> = {
       hit,
       excerpt,
       citation: {
@@ -119,7 +123,12 @@ export function assembleContext(
         page: hit.page,
         start,
         end,
-        similarity: hit.score,
+        similarity: 'score' in hit ? hit.score : hit.methods.vector?.score,
+        retrieval:
+          'methods' in hit &&
+          (hit.methods.keyword || hit.rrfScore !== undefined)
+            ? hit.methods
+            : undefined,
       },
     };
     const user = message(question, [...sources, source]);

@@ -14,7 +14,9 @@
     "test:embeddings": "node --test test/embeddings.test.cjs",
     "test:embeddings:db": "node --test test/embeddings-db.test.cjs",
     "test:rag": "node --test test/rag.test.cjs",
-    "test:rag:db": "node --test test/rag-db.test.cjs"
+    "test:rag:db": "node --test test/rag-db.test.cjs",
+    "test:retrieval": "node --test test/retrieval.test.cjs",
+    "test:retrieval:db": "node --test test/retrieval-db.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
