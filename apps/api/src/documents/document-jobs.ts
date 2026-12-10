@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import {
+  enqueueMissing,
+  lockEmbeddingCollection,
+} from '../embeddings/embedding-sql';
 import { PrismaService } from '../prisma.service';
 import { DocumentChunkInput } from './chunking';
 import { ExtractionError } from './extraction';
@@ -70,12 +74,18 @@ export class DocumentJobs {
         data: { status: 'SUCCEEDED', leaseUntil: null, leaseToken: null },
       });
       if (updated.count === 0) return;
+      const { collectionId } = await tx.document.findUniqueOrThrow({
+        where: { id: claim.documentId },
+        select: { collectionId: true },
+      });
+      await lockEmbeddingCollection(tx, collectionId);
       await tx.documentChunk.createMany({
         data: chunks.map((chunk) => ({
           ...chunk,
           documentId: claim.documentId,
         })),
       });
+      await enqueueMissing(tx, collectionId, { documentId: claim.documentId });
     });
   }
 

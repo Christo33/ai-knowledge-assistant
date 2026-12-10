@@ -16,6 +16,7 @@ export async function postJson(
   headers: Record<string, string>,
   body: object,
   signal: AbortSignal,
+  maxResponseBytes = MAX_RESPONSE_BYTES,
 ): Promise<unknown> {
   let response: Response;
   try {
@@ -53,7 +54,7 @@ export async function postJson(
       const chunk = await reader.read();
       if (chunk.done) break;
       length += chunk.value.byteLength;
-      if (length > MAX_RESPONSE_BYTES) throw new LlmError('invalid_output');
+      if (length > maxResponseBytes) throw new LlmError('invalid_output');
       text += decoder.decode(chunk.value, { stream: true });
     }
     return JSON.parse(text + decoder.decode()) as unknown;

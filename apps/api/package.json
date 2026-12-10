@@ -10,7 +10,9 @@
     "lint": "eslint src",
     "test:llm": "node --test test/llm.test.cjs",
     "test:ingestion": "node --test test/ingestion.test.cjs",
-    "test:ingestion:db": "node --test test/ingestion-db.test.cjs"
+    "test:ingestion:db": "node --test test/ingestion-db.test.cjs",
+    "test:embeddings": "node --test test/embeddings.test.cjs",
+    "test:embeddings:db": "node --test test/embeddings-db.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -21,6 +23,7 @@
     "@prisma/client": "6.19.3",
     "class-transformer": "0.5.1",
     "class-validator": "0.14.4",
+    "pgvector": "0.3.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "zod": "4.6.7"

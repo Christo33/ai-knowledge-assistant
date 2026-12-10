@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DocumentJobStatus, Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { lockEmbeddingCollection } from '../embeddings/embedding-sql';
 import { PrismaService } from '../prisma.service';
 import { MAX_ATTEMPTS } from './ingestion-limits';
 import { validateUpload } from './upload-validation';
@@ -111,6 +112,18 @@ export class DocumentsService {
       if (!job) throw new NotFoundException('Document not found');
       if (job.status === 'RUNNING')
         throw new ConflictException('Document is processing');
+      await lockEmbeddingCollection(tx, collectionId);
+      const embedding = await tx.embeddingJob.findFirst({
+        where: {
+          collectionId,
+          documentId: id,
+          status: 'RUNNING',
+          leaseUntil: { gt: new Date() },
+        },
+        select: { documentId: true },
+      });
+      if (embedding)
+        throw new ConflictException('Document embedding is processing');
       await tx.document.delete({
         where: { id, collectionId },
         select: { id: true },

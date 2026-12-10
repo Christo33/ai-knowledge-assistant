@@ -15,7 +15,8 @@ model KnowledgeCollection {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  documents Document[]
+  documents         Document[]
+  embeddingSettings CollectionEmbeddingSettings?
 
   @@map("knowledge_collections")
 }
@@ -38,29 +39,35 @@ enum DocumentJobStatus {
 }
 
 model Document {
-  id           String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  collectionId String                 @map("collection_id") @db.Uuid
-  collection   KnowledgeCollection    @relation(fields: [collectionId], references: [id], onDelete: Cascade)
-  filename     String                 @db.VarChar(255)
-  format       DocumentFormat
-  sha256       String                 @db.Char(64)
-  sizeBytes    Int                    @map("size_bytes")
-  payload      Bytes
-  createdAt    DateTime               @default(now()) @map("created_at")
-  job          DocumentProcessingJob?
-  chunks       DocumentChunk[]
+  id            String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collectionId  String                   @map("collection_id") @db.Uuid
+  collection    KnowledgeCollection      @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  filename      String                   @db.VarChar(255)
+  format        DocumentFormat
+  sha256        String                   @db.Char(64)
+  sizeBytes     Int                      @map("size_bytes")
+  payload       Bytes
+  createdAt     DateTime                 @default(now()) @map("created_at")
+  job           DocumentProcessingJob?
+  chunks        DocumentChunk[]
+  embeddings    DocumentChunkEmbedding[]
+  embeddingJobs EmbeddingJob[]
 
+  @@unique([id, collectionId])
   @@unique([collectionId, sha256])
   @@index([collectionId, createdAt, id])
   @@map("documents")
 }
 
 model DocumentChunk {
-  documentId String   @map("document_id") @db.Uuid
-  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  position   Int
-  start      Int
-  content    String
+  documentId    String                   @map("document_id") @db.Uuid
+  document      Document                 @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  position      Int
+  start         Int
+  content       String
+  contentHash   String                   @default(dbgenerated()) @map("content_hash") @db.Char(64)
+  embeddings    DocumentChunkEmbedding[]
+  embeddingJobs EmbeddingJob[]
 
   @@id([documentId, position])
   @@map("document_chunks")
@@ -79,4 +86,78 @@ model DocumentProcessingJob {
 
   @@index([status, availableAt, documentId])
   @@map("document_processing_jobs")
+}
+
+model EmbeddingModel {
+  id          String                        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider    String                        @db.VarChar(24)
+  name        String                        @db.VarChar(128)
+  version     String                        @db.VarChar(64)
+  dimensions  Int
+  taskMode    String                        @map("task_mode") @db.VarChar(16)
+  createdAt   DateTime                      @default(now()) @map("created_at")
+  embeddings  DocumentChunkEmbedding[]
+  jobs        EmbeddingJob[]
+  activeFor   CollectionEmbeddingSettings[] @relation("active_embedding_model")
+  targetFor   CollectionEmbeddingSettings[] @relation("target_embedding_model")
+  previousFor CollectionEmbeddingSettings[] @relation("previous_embedding_model")
+
+  @@unique([provider, name, version])
+  @@unique([id, dimensions])
+  @@map("embedding_models")
+}
+
+model CollectionEmbeddingSettings {
+  collectionId        String              @id @map("collection_id") @db.Uuid
+  collection          KnowledgeCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  activeModelId       String?             @map("active_model_id") @db.Uuid
+  activeModel         EmbeddingModel?     @relation("active_embedding_model", fields: [activeModelId], references: [id], onDelete: Restrict)
+  targetModelId       String?             @map("target_model_id") @db.Uuid
+  targetModel         EmbeddingModel?     @relation("target_embedding_model", fields: [targetModelId], references: [id], onDelete: Restrict)
+  previousModelId     String?             @map("previous_model_id") @db.Uuid
+  previousModel       EmbeddingModel?     @relation("previous_embedding_model", fields: [previousModelId], references: [id], onDelete: Restrict)
+  rollbackUntil       DateTime?           @map("rollback_until")
+  similarityThreshold Float               @default(0) @map("similarity_threshold")
+
+  @@map("collection_embedding_settings")
+}
+
+model DocumentChunkEmbedding {
+  collectionId String                @map("collection_id") @db.Uuid
+  documentId   String                @map("document_id") @db.Uuid
+  position     Int
+  document     Document              @relation(fields: [documentId, collectionId], references: [id, collectionId], onDelete: Cascade, map: "chunk_embeddings_document_fk")
+  chunk        DocumentChunk         @relation(fields: [documentId, position], references: [documentId, position], onDelete: Cascade, map: "chunk_embeddings_chunk_fk")
+  modelId      String                @map("model_id") @db.Uuid
+  dimensions   Int
+  model        EmbeddingModel        @relation(fields: [modelId, dimensions], references: [id, dimensions], onDelete: Restrict, map: "chunk_embeddings_model_fk")
+  contentHash  String                @map("content_hash") @db.Char(64)
+  embedding    Unsupported("vector")
+  createdAt    DateTime              @default(now()) @map("created_at")
+
+  @@id([documentId, position, modelId])
+  @@index([collectionId, modelId], map: "chunk_embeddings_collection_model_idx")
+  @@map("document_chunk_embeddings")
+}
+
+model EmbeddingJob {
+  collectionId String            @map("collection_id") @db.Uuid
+  documentId   String            @map("document_id") @db.Uuid
+  position     Int
+  document     Document          @relation(fields: [documentId, collectionId], references: [id, collectionId], onDelete: Cascade, map: "embedding_jobs_document_fk")
+  chunk        DocumentChunk     @relation(fields: [documentId, position], references: [documentId, position], onDelete: Cascade, map: "embedding_jobs_chunk_fk")
+  modelId      String            @map("model_id") @db.Uuid
+  model        EmbeddingModel    @relation(fields: [modelId], references: [id], onDelete: Restrict, map: "embedding_jobs_model_fk")
+  contentHash  String            @map("content_hash") @db.Char(64)
+  status       DocumentJobStatus @default(QUEUED)
+  attempts     Int               @default(0)
+  availableAt  DateTime          @default(now()) @map("available_at")
+  leaseUntil   DateTime?         @map("lease_until")
+  leaseToken   String?           @map("lease_token") @db.Uuid
+  errorCode    String?           @map("error_code") @db.VarChar(32)
+
+  @@id([documentId, position, modelId])
+  @@index([status, availableAt], map: "embedding_jobs_queue_idx")
+  @@index([collectionId, modelId, status], map: "embedding_jobs_collection_model_idx")
+  @@map("embedding_jobs")
 }
