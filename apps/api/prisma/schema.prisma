@@ -19,6 +19,7 @@ model KnowledgeCollection {
   embeddingSettings CollectionEmbeddingSettings?
 
   supportTickets SupportTicket[]
+  memorySessions MemorySession[]
 
   @@map("knowledge_collections")
 }
@@ -197,4 +198,78 @@ model SupportTicket {
   @@unique([collectionId, number])
   @@index([collectionId, createdAt, id])
   @@map("support_tickets")
+}
+
+model MemorySession {
+  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collectionId String @db.Uuid
+  tokenHash    String @unique @db.Char(64)
+  keyHash      String @db.Char(64)
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  collection   KnowledgeCollection @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  conversations Conversation[]
+
+  @@unique([id, collectionId])
+  @@index([expiresAt])
+  @@map("memory_sessions")
+}
+
+model Conversation {
+  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId    String @db.Uuid
+  collectionId String @db.Uuid
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+  deleting     Boolean @default(false)
+  session      MemorySession @relation(fields: [sessionId, collectionId], references: [id, collectionId], onDelete: Cascade)
+  executions   MemoryExecution[]
+
+  @@index([sessionId, createdAt, id])
+  @@index([expiresAt])
+  @@map("conversations")
+}
+
+model MemoryExecution {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId String @db.Uuid
+  threadId       String @unique @db.Uuid
+  idempotencyKey String @db.Uuid
+  graphVersion   Int @default(1)
+  status         String @default("created") @db.VarChar(16)
+  inputHash      String @db.Char(64)
+  input          Json
+  fence          String? @db.Uuid
+  deadline       DateTime
+  leaseUntil     DateTime?
+  recoveries     Int @default(0)
+  nodes          Int @default(0)
+  toolCalls      Int @default(0)
+  checkpoints    Int @default(0)
+  checkpointBytes Int @default(0)
+  checkpointExpiresAt DateTime
+  checkpointDeleted Boolean @default(false)
+  createdAt      DateTime @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  messages       ConversationMessage[]
+
+  @@unique([conversationId, idempotencyKey])
+  @@unique([id, conversationId])
+  @@index([conversationId, status])
+  @@index([checkpointDeleted, checkpointExpiresAt])
+  @@map("memory_executions")
+}
+
+model ConversationMessage {
+  seq            BigInt @id @default(autoincrement())
+  conversationId String @db.Uuid
+  executionId    String @db.Uuid
+  role           String @db.VarChar(8)
+  content        Json
+  createdAt      DateTime @default(now())
+  execution      MemoryExecution @relation(fields: [executionId, conversationId], references: [id, conversationId], onDelete: Cascade)
+
+  @@unique([executionId, role])
+  @@index([conversationId, seq])
+  @@map("conversation_messages")
 }

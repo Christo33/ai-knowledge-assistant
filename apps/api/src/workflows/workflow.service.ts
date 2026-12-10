@@ -1,6 +1,11 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons';
-import { END, START, StateGraph } from '@langchain/langgraph';
+import {
+  BaseCheckpointSaver,
+  END,
+  START,
+  StateGraph,
+} from '@langchain/langgraph';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { ExternalTools } from '../agent/external-tools';
@@ -26,6 +31,13 @@ import {
 
 type Budget = WorkflowState['budgets'];
 type Counter = keyof Budget;
+export interface DurableWorkflow {
+  threadId: string;
+  resume: boolean;
+  remainingMs: number;
+  counts: Budget;
+  reserve: (counter: 'nodes' | 'toolCalls') => Promise<void>;
+}
 type Recheck = NonNullable<DispatchResult['current']>;
 interface Execution {
   input: WorkflowInput;
@@ -33,6 +45,7 @@ interface Execution {
   signal: AbortSignal;
   charge: (counter: Counter) => void;
   counts: Budget;
+  reserve?: DurableWorkflow['reserve'];
   seen: Set<string>;
   rechecks: Map<Phase, Recheck>;
 }
@@ -110,6 +123,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   private readonly context = new AsyncLocalStorage<Execution>();
   private readonly requests = new LlmLimits();
   private readonly stop = new AbortController();
+  private persistentGraph?: ReturnType<WorkflowService['compile']>;
   private graph!: ReturnType<WorkflowService['compile']>;
 
   constructor(
@@ -127,14 +141,28 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
     this.stop.abort();
   }
 
-  async run(request: object, input: WorkflowInput, disconnect: AbortSignal) {
+  attachCheckpointer(checkpointer: BaseCheckpointSaver) {
+    this.persistentGraph ??= this.compile(checkpointer);
+  }
+
+  async run(
+    request: object,
+    input: WorkflowInput,
+    disconnect: AbortSignal,
+    durable?: DurableWorkflow,
+  ) {
     const requestId = randomUUID();
-    const timeout = AbortSignal.timeout(workflowLimits.durationMs);
+    const timeout = AbortSignal.timeout(
+      durable?.remainingMs ?? workflowLimits.durationMs,
+    );
     const signal = AbortSignal.any([disconnect, timeout, this.stop.signal]);
-    const counts = { nodes: 0, llmCalls: 0, toolCalls: 0 };
+    const counts = durable?.counts ?? { nodes: 0, llmCalls: 0, toolCalls: 0 };
     const charge = (counter: Counter) => {
       signal.throwIfAborted();
-      if (counts[counter] >= workflowLimits[counter]) {
+      if (
+        (durable && counter === 'llmCalls') ||
+        counts[counter] >= workflowLimits[counter]
+      ) {
         if (counter === 'llmCalls') throw new LlmError('budget_exhausted');
         throw new ToolFailure('budget_exhausted');
       }
@@ -207,21 +235,18 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
           signal,
           charge,
           counts,
+          reserve: durable?.reserve,
           seen: new Set(),
           rechecks: new Map(),
         };
         return this.context.run(execution, () =>
           AsyncLocalStorageProviderSingleton.runWithConfig(
             { callbacks: [] },
-            () =>
-              this.graph.invoke(initial, {
-                recursionLimit: workflowLimits.nodes,
-                signal,
-              }),
+            () => this.invoke(initial, signal, durable),
           ),
         );
       });
-      const state = await Promise.race([work, cancelled]);
+      const state = await (durable ? work : Promise.race([work, cancelled]));
       return workflowResponse(state);
     } catch (error) {
       if (
@@ -244,15 +269,43 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private execution(state: WorkflowState) {
+  private async invoke(
+    initial: WorkflowState,
+    signal: AbortSignal,
+    durable?: DurableWorkflow,
+  ) {
+    const options = { recursionLimit: workflowLimits.nodes, signal };
+    if (!durable) return this.graph.invoke(initial, options);
+    const graph = this.persistentGraph;
+    if (!graph) throw new ToolFailure('checkpoint_unavailable');
+    const config = {
+      ...options,
+      configurable: { thread_id: durable.threadId },
+    };
+    if (durable.resume) {
+      const snapshot = await graph.getState(config);
+      const values = snapshot.values as Partial<WorkflowState>;
+      if (values.collectionId !== initial.collectionId)
+        throw new ToolFailure('checkpoint_scope_invalid');
+      if (!snapshot.next.length && values.status)
+        return { ...values, budgets: { ...durable.counts } } as WorkflowState;
+    }
+    return graph.invoke(durable.resume ? null : initial, {
+      ...config,
+      durability: 'sync',
+    });
+  }
+
+  private async execution(state: WorkflowState) {
     const execution = this.context.getStore();
     if (!execution || execution.principal.collectionId !== state.collectionId)
       throw new ToolFailure('permission_denied');
     execution.charge('nodes');
+    await execution.reserve?.('nodes');
     return execution;
   }
 
-  private compile() {
+  private compile(checkpointer?: BaseCheckpointSaver) {
     return new StateGraph(workflowState)
       .addNode('route', (state) => this.route(state))
       .addNode('knowledge', (state) => this.runStep('knowledge', state))
@@ -281,7 +334,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
       )
       .addEdge('action', 'finish')
       .addEdge('finish', END)
-      .compile();
+      .compile({ checkpointer });
   }
 
   private requireAi() {
@@ -290,7 +343,8 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async route(state: WorkflowState): Promise<Partial<WorkflowState>> {
-    const { input, principal, signal, charge, counts } = this.execution(state);
+    const { input, principal, signal, charge, counts } =
+      await this.execution(state);
     try {
       let intent: NonNullable<WorkflowState['intent']>;
       if (input.workflow === 'auto') {
@@ -381,7 +435,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
     phase: Phase,
     state: WorkflowState,
   ): Promise<Partial<WorkflowState>> {
-    const execution = this.execution(state);
+    const execution = await this.execution(state);
     const { principal, input, signal, counts, charge } = execution;
     if (state.plan[state.results.length] !== phase)
       throw new ToolFailure('invalid_plan');
@@ -442,6 +496,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
       if (phase === 'research' && !principal.researchQuery)
         throw new ToolFailure('research_approval_required');
       charge('toolCalls');
+      await execution.reserve?.('toolCalls');
       const id = randomUUID();
       const dispatch = await this.dispatcher.dispatch(
         { id, ...call },
@@ -482,7 +537,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async finish(state: WorkflowState): Promise<Partial<WorkflowState>> {
-    const { rechecks, signal, counts } = this.execution(state);
+    const { rechecks, signal, counts } = await this.execution(state);
     const seen = new Set<string>();
     const results: StepResult[] = [];
     const citations: WorkflowState['citations'] = [];

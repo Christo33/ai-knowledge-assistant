@@ -61,3 +61,7 @@ Initial commit 7230b1b contains README and .gitignore only. P01 step 001 inspect
 ## P11-V verification milestone
 
 P11-V is a verification and activation gate outside the original 130 implementation steps. Local PostgreSQL ingestion, keyword retrieval, read-only MCP and explicit LangGraph workflows were verified. External activation remains blocked by missing authorized credentials and unconfirmed account-specific free usage. The local graph and database baseline can support P12 development. Full external acceptance remains open. [P11-V activation record](P11_V_ACTIVATION.md)
+
+## P12 implementation and verification
+
+PostgreSQL-backed conversation history and LangGraph checkpoints are live verified locally. An authorized restart test resumed a keyword workflow after process termination, preserved its execution budget and retrieved the original history. Isolation, retention and interrupted deletion passed against disposable PostgreSQL data. Persistent execution currently supports explicit local read-only operations. Persistent external calls and history-assisted generation remain unimplemented. No provider activation or P13 approval work took place. [P12 setup and verification](P12_SETUP.md)

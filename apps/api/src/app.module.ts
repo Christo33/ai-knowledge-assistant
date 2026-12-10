@@ -11,6 +11,7 @@ import { EmbeddingModule } from './embeddings/embedding.module';
 import { HealthController } from './health.controller';
 import { LlmModule } from './llm/llm.module';
 import { McpHttpModule } from './mcp/mcp-http.module';
+import { MemoryModule } from './memory/memory.module';
 import { PrismaModule } from './prisma.module';
 import { RagModule } from './rag/rag.module';
 import { WorkflowModule } from './workflows/workflow.module';
@@ -25,6 +26,7 @@ import { WorkflowModule } from './workflows/workflow.module';
     AgentModule,
     McpHttpModule,
     WorkflowModule,
+    MemoryModule,
   ],
   controllers: [HealthController, CollectionsController, DocumentsController],
   providers: [

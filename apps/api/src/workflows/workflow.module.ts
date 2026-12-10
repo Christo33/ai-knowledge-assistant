@@ -10,5 +10,6 @@ import { WorkflowService } from './workflow.service';
   imports: [AgentModule, ToolsModule, RagModule, LlmModule],
   controllers: [WorkflowController],
   providers: [WorkflowService],
+  exports: [WorkflowService],
 })
 export class WorkflowModule {}
