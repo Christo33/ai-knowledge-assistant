@@ -7,7 +7,8 @@ import { assembleContext, safeFilename } from '../rag/rag-context';
 import { RetrievalService } from '../retrieval/retrieval.service';
 import { RETRIEVAL_MODES, RetrievalHit } from '../retrieval/retrieval.types';
 import { TicketsService } from '../tickets/tickets.service';
-import { ToolPermission, ToolPrincipal } from './tool-permissions';
+import { webUrl, published } from '../research/search-provider';
+import { permitsTool, ToolPermission, ToolPrincipal } from './tool-permissions';
 
 const format = z.enum(['TXT', 'MARKDOWN', 'PDF']);
 const uuid = z.uuid();
@@ -19,6 +20,21 @@ const rank = z.strictObject({
 const ticketStatus = z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']);
 const ticketPriority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 const citations = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('web'),
+    sourceId,
+    title: z.string().max(200),
+    url: webUrl,
+    provider: z.literal('tavily'),
+    retrievedAt: z.iso.datetime(),
+    publishedAt: published.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('remote'),
+    sourceId,
+    server: z.string().max(12),
+    tool: z.string().max(40),
+  }),
   z.strictObject({
     kind: z.literal('chunk'),
     sourceId,
@@ -75,7 +91,8 @@ const sources = z
     }),
   )
   .max(10);
-const output = z.strictObject({ sources });
+export const toolOutput = z.strictObject({ sources });
+const output = toolOutput;
 const searchOutput = z.strictObject({
   sources,
   requestedMode: z.enum(RETRIEVAL_MODES),
@@ -101,6 +118,7 @@ interface ToolSpec<I extends z.ZodType> {
   description: string;
   access: 'read' | 'write';
   permission: ToolPermission;
+  timeoutMs?: number;
   input: I;
   output: z.ZodType<ToolValue>;
   run: (
@@ -115,6 +133,7 @@ export interface RegisteredTool {
   outputSchema: object;
   access: 'read' | 'write';
   permission: ToolPermission;
+  timeoutMs?: number;
   prepare: (args: unknown) => {
     fingerprint: string;
     run: (
@@ -445,9 +464,8 @@ export class ToolRegistry {
   }
 
   available(principal: ToolPrincipal) {
-    return [...this.tools.values()].filter(
-      (tool) =>
-        tool.access === 'read' && principal.permissions.has(tool.permission),
+    return [...this.tools.values()].filter((tool) =>
+      permitsTool(principal, tool),
     );
   }
 
@@ -474,6 +492,7 @@ export class ToolRegistry {
       outputSchema,
       access: spec.access,
       permission: spec.permission,
+      timeoutMs: spec.timeoutMs,
       prepare: (raw) => {
         const parsed = spec.input.safeParse(raw);
         if (!parsed.success) throw new ToolFailure('invalid_arguments');

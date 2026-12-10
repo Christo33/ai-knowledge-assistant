@@ -20,7 +20,9 @@
     "test:agent": "node --test test/agent.test.cjs",
     "test:agent:db": "node --test test/agent-db.test.cjs",
     "mcp:stdio": "node --env-file-if-exists=../../.env dist/mcp/stdio.js",
-    "test:mcp:db": "node --test test/mcp-db.test.cjs"
+    "test:mcp:db": "node --test test/mcp-db.test.cjs",
+    "test:p10": "node --test test/p10.test.cjs",
+    "test:p10:db": "node --test test/p10-db.test.cjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

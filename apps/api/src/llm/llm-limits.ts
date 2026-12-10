@@ -7,6 +7,8 @@ export class LlmLimits {
   private active = 0;
   private attempts: number[] = [];
 
+  constructor(private readonly dailyLimit = 50) {}
+
   async withSlot<T>(run: () => Promise<T>): Promise<T> {
     if (this.active >= 2) throw new LlmError('concurrency_limit');
     this.active++;
@@ -20,7 +22,7 @@ export class LlmLimits {
   recordAttempt(now = performance.now()): void {
     this.attempts = this.attempts.filter((at) => now - at < DAY_MS);
     if (
-      this.attempts.length >= 50 ||
+      this.attempts.length >= this.dailyLimit ||
       this.attempts.filter((at) => now - at < MINUTE_MS).length >= 5
     ) {
       throw new LlmError('rate_limit');

@@ -37,7 +37,7 @@ export class ToolDispatcher {
     principal: ToolPrincipal,
     signal: AbortSignal,
     seen: Set<string>,
-    timeoutMs = 10_000,
+    timeoutMs?: number,
   ): Promise<DispatchResult> {
     const tool = this.registry.get(call.name);
     const failure = (code: string): DispatchResult => ({
@@ -66,7 +66,9 @@ export class ToolDispatcher {
     seen.add(prepared.fingerprint);
     const deadline = AbortSignal.any([
       signal,
-      AbortSignal.timeout(Math.min(timeoutMs, 10_000)),
+      AbortSignal.timeout(
+        Math.min(timeoutMs ?? Infinity, tool.timeoutMs ?? 10_000),
+      ),
     ]);
     let abort!: () => void;
     const aborted = new Promise<never>((_resolve, reject) => {

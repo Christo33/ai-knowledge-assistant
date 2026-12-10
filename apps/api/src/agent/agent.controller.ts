@@ -10,10 +10,19 @@ import {
 import {
   ApiOperation,
   ApiProperty,
+  ApiPropertyOptional,
   ApiSecurity,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsIn, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsObject,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 import type { Request, Response } from 'express';
 import {
   COLLECTIONS_AUTH_SCHEME,
@@ -36,6 +45,23 @@ class AgentRunDto {
   @Matches(/\S/u)
   @MaxLength(2000)
   question!: string;
+
+  @ApiPropertyOptional({
+    maxLength: 500,
+    description: 'Exact public query authorized for external research',
+  })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(500)
+  webResearchQuery?: string;
+
+  @ApiPropertyOptional({
+    type: Object,
+    description: 'Approved namespaced remote tool and exact public arguments',
+  })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsObject()
+  remoteTool?: object;
 }
 
 @ApiTags('agent')

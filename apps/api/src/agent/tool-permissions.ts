@@ -3,10 +3,22 @@ import { isCollectionApiAuthenticated } from '../collections/collections-api-key
 import { DocumentsService } from '../documents/documents.service';
 
 export type ToolPermission =
-  'knowledge:read' | 'ticket:read' | 'arithmetic:calculate';
+  | 'knowledge:read'
+  | 'ticket:read'
+  | 'arithmetic:calculate'
+  | 'research:external'
+  | 'mcp:remote';
 export interface ToolPrincipal {
   collectionId: string;
   permissions: ReadonlySet<ToolPermission>;
+  researchQuery?: string;
+  remoteTool?: { name: string; arguments: Record<string, unknown> };
+}
+
+interface ToolRule {
+  access: 'read' | 'write';
+  permission: ToolPermission;
+  definition: { name: string };
 }
 
 @Injectable()
@@ -40,10 +52,18 @@ export class ToolPermissions {
     };
   }
 
-  permits(
-    principal: ToolPrincipal,
-    rule: { access: 'read' | 'write'; permission: ToolPermission },
-  ) {
-    return rule.access === 'read' && principal.permissions.has(rule.permission);
+  permits(principal: ToolPrincipal, rule: ToolRule) {
+    return permitsTool(principal, rule);
   }
+}
+
+export function permitsTool(principal: ToolPrincipal, rule: ToolRule) {
+  return (
+    rule.access === 'read' &&
+    principal.permissions.has(rule.permission) &&
+    (rule.permission !== 'mcp:remote' ||
+      principal.remoteTool?.name === rule.definition.name) &&
+    (rule.permission !== 'research:external' ||
+      Boolean(principal.researchQuery))
+  );
 }

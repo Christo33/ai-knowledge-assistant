@@ -50,6 +50,7 @@ export function validateAnswer<C extends { sourceId: string }>(
   json: string,
   sources: { citation: C; excerpt: string }[],
   privateInstructions: readonly string[] = RAG_INSTRUCTIONS,
+  rejectUrls = false,
 ): RagAnswer<C> {
   let parsed: unknown;
   try {
@@ -77,6 +78,8 @@ export function validateAnswer<C extends { sourceId: string }>(
     ) {
       throw new LlmError('invalid_output');
     }
+    if (rejectUrls && /(?:[a-z][a-z\d+.-]*:\/\/|www\.)/iu.test(claim.text))
+      throw new LlmError('invalid_citation');
     const ids = new Set<string>();
     for (const { sourceId, quote } of claim.evidence) {
       const source = byId.get(sourceId);
