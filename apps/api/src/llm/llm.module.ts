@@ -6,6 +6,7 @@ import { ProviderRegistry } from './provider.registry';
 
 @Module({
   controllers: [LlmController],
+  exports: [LlmService],
   providers: [
     LlmService,
     {

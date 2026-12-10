@@ -12,16 +12,16 @@ import {
 } from './llm.types';
 import { GENERAL_ANSWER_PROMPT } from './prompt';
 import { ProviderRegistry } from './provider.registry';
-import { parseAnswer, StructuredAnswer } from './structured-output';
+import { parseAnswer } from './structured-output';
 
-interface GenerationResponse extends StructuredAnswer {
-  metadata: {
-    provider: ProviderId;
-    model: string;
-    promptVersion: string;
-    usage: TokenUsage | null;
-    latencyMs: number;
-  };
+export function estimateInputTokens(request: GenerationRequest) {
+  return (
+    Buffer.byteLength(request.system + request.user, 'utf8') +
+    (request.responseFormat
+      ? Buffer.byteLength(JSON.stringify(request.responseFormat), 'utf8')
+      : 0) +
+    256
+  );
 }
 
 @Injectable()
@@ -31,52 +31,110 @@ export class LlmService {
 
   constructor(private readonly registry: ProviderRegistry) {}
 
-  async generate(
+  generate(providerId: ProviderId, user: string) {
+    return this.run(
+      providerId,
+      {
+        system: GENERAL_ANSWER_PROMPT.system,
+        user,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+      },
+      GENERAL_ANSWER_PROMPT.version,
+      parseAnswer,
+    ).then(({ output, metadata }) => ({ ...output, metadata }));
+  }
+
+  contextTokens(providerId: ProviderId) {
+    return this.registry.get(providerId).contextTokens;
+  }
+
+  generateStructured<T>(
     providerId: ProviderId,
-    user: string,
-  ): Promise<GenerationResponse> {
+    request: GenerationRequest,
+    promptVersion: string,
+    parse: (json: string) => T,
+    signal: AbortSignal,
+  ) {
+    return this.run(providerId, request, promptVersion, parse, signal);
+  }
+
+  private async run<T>(
+    providerId: ProviderId,
+    request: GenerationRequest,
+    promptVersion: string,
+    parse: (json: string) => T,
+    parentSignal?: AbortSignal,
+  ) {
     const start = performance.now();
     let model: string | undefined;
     let usage: TokenUsage | null = null;
     let attempts = 0;
+    let inputTokens = { count: estimateInputTokens(request), estimated: true };
     try {
       const provider = this.registry.get(providerId);
       model = provider.model;
-      const system = GENERAL_ANSWER_PROMPT.system;
-      const estimatedTokens =
-        Buffer.byteLength(system + user, 'utf8') + 256 + MAX_OUTPUT_TOKENS;
-      if (estimatedTokens > provider.contextTokens)
+      if (
+        inputTokens.count + request.maxOutputTokens >
+        provider.contextTokens
+      ) {
         throw new LlmError('context_limit');
+      }
 
-      const result = await this.limits.withSlot(() => {
+      const result = await this.limits.withSlot(async () => {
         const deadline = start + this.registry.timeoutMs;
         const remainingMs = Math.floor(deadline - performance.now());
-        if (remainingMs <= 0) throw new LlmError('timeout');
-        const signal = AbortSignal.timeout(remainingMs);
+        if (remainingMs <= 0 || parentSignal?.aborted)
+          throw new LlmError('timeout');
+        const timeout = AbortSignal.timeout(remainingMs);
+        const signal = parentSignal
+          ? AbortSignal.any([parentSignal, timeout])
+          : timeout;
+        const reserve = () => {
+          this.limits.recordAttempt();
+          attempts++;
+        };
+        if (request.responseFormat && provider.countInputTokens) {
+          reserve();
+          try {
+            inputTokens = {
+              count: await provider.countInputTokens(request, signal),
+              estimated: false,
+            };
+          } catch (error) {
+            // Some otherwise compatible Gemini models reject the CountTokens request.
+            if (
+              !(error instanceof LlmError) ||
+              error.code !== 'upstream_rejected'
+            )
+              throw error;
+          }
+          if (
+            inputTokens.count + request.maxOutputTokens >
+            provider.contextTokens
+          )
+            throw new LlmError('context_limit');
+        }
         return this.generateWithRetry(
           provider,
-          { system, user, maxOutputTokens: MAX_OUTPUT_TOKENS },
+          request,
           signal,
           deadline,
-          () => {
-            this.limits.recordAttempt();
-            attempts++;
-          },
+          reserve,
         );
       });
 
       usage = result.usage;
-      const answer = parseAnswer(result.json);
+      const output = parse(result.json);
       const latencyMs = Math.round(performance.now() - start);
       const metadata = {
         provider: providerId,
         model,
-        promptVersion: GENERAL_ANSWER_PROMPT.version,
+        promptVersion,
         usage,
         latencyMs,
       };
       this.logger.log({ ...metadata, attempts, outcome: 'ok' });
-      return { ...answer, metadata };
+      return { output, metadata, inputTokens };
     } catch (error) {
       const normalized =
         error instanceof LlmError ? error : new LlmError('internal');

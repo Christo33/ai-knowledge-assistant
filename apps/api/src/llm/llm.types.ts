@@ -8,6 +8,7 @@ export interface GenerationRequest {
   system: string;
   user: string;
   maxOutputTokens: number;
+  responseFormat?: { name: string; schema: object };
 }
 
 export interface TokenUsage {
@@ -30,6 +31,10 @@ export interface LlmProvider {
     request: GenerationRequest,
     signal: AbortSignal,
   ): Promise<ProviderResult>;
+  countInputTokens?(
+    request: GenerationRequest,
+    signal: AbortSignal,
+  ): Promise<number>;
 }
 
 export type LlmErrorCode =
@@ -42,6 +47,7 @@ export type LlmErrorCode =
   | 'upstream_rejected'
   | 'upstream_transient'
   | 'invalid_output'
+  | 'invalid_citation'
   | 'internal';
 
 export class LlmError extends Error {

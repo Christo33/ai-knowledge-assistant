@@ -9,9 +9,10 @@ import { EmbeddingModule } from './embeddings/embedding.module';
 import { HealthController } from './health.controller';
 import { LlmModule } from './llm/llm.module';
 import { PrismaModule } from './prisma.module';
+import { RagModule } from './rag/rag.module';
 
 @Module({
-  imports: [PrismaModule, LlmModule, EmbeddingModule],
+  imports: [PrismaModule, LlmModule, EmbeddingModule, RagModule],
   controllers: [HealthController, CollectionsController, DocumentsController],
   providers: [
     CollectionsApiKeyGuard,

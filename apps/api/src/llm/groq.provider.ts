@@ -44,9 +44,9 @@ export class GroqProvider implements LlmProvider {
         ? {
             type: 'json_schema',
             json_schema: {
-              name: 'general_answer',
+              name: request.responseFormat?.name ?? 'general_answer',
               strict: true,
-              schema: answerJsonSchema,
+              schema: request.responseFormat?.schema ?? answerJsonSchema,
             },
           }
         : { type: 'json_object' };

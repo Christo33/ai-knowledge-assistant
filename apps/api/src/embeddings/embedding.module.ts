@@ -15,6 +15,7 @@ import { SemanticSearchService } from './semantic-search.service';
 @Module({
   imports: [PrismaModule],
   controllers: [EmbeddingModelsController, CollectionEmbeddingsController],
+  exports: [SemanticSearchService],
   providers: [
     EmbeddingIndexService,
     EmbeddingJobs,

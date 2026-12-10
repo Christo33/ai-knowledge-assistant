@@ -12,7 +12,9 @@
     "test:ingestion": "node --test test/ingestion.test.cjs",
     "test:ingestion:db": "node --test test/ingestion-db.test.cjs",
     "test:embeddings": "node --test test/embeddings.test.cjs",
-    "test:embeddings:db": "node --test test/embeddings-db.test.cjs"
+    "test:embeddings:db": "node --test test/embeddings-db.test.cjs",
+    "test:rag": "node --test test/rag.test.cjs",
+    "test:rag:db": "node --test test/rag-db.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

@@ -43,20 +43,44 @@ export class GeminiProvider implements LlmProvider {
     this.contextTokens = config.contextTokens;
   }
 
+  private body(request: GenerationRequest) {
+    return {
+      systemInstruction: { parts: [{ text: request.system }] },
+      contents: [{ role: 'user', parts: [{ text: request.user }] }],
+      generationConfig: {
+        maxOutputTokens: request.maxOutputTokens,
+        responseMimeType: 'application/json',
+        responseJsonSchema: request.responseFormat?.schema ?? answerJsonSchema,
+      },
+    };
+  }
+
+  async countInputTokens(request: GenerationRequest, signal: AbortSignal) {
+    const response = await postJson(
+      this.fetcher,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:countTokens`,
+      { 'x-goog-api-key': this.config.apiKey },
+      {
+        generateContentRequest: {
+          model: `models/${this.model}`,
+          ...this.body(request),
+        },
+      },
+      signal,
+    );
+    const result = z
+      .object({ totalTokens: z.number().int().safe().nonnegative() })
+      .safeParse(response);
+    if (!result.success) throw new LlmError('invalid_output');
+    return result.data.totalTokens;
+  }
+
   async generate(request: GenerationRequest, signal: AbortSignal) {
     const value = await postJson(
       this.fetcher,
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`,
       { 'x-goog-api-key': this.config.apiKey },
-      {
-        systemInstruction: { parts: [{ text: request.system }] },
-        contents: [{ role: 'user', parts: [{ text: request.user }] }],
-        generationConfig: {
-          maxOutputTokens: request.maxOutputTokens,
-          responseMimeType: 'application/json',
-          responseJsonSchema: answerJsonSchema,
-        },
-      },
+      this.body(request),
       signal,
     );
     const result = responseSchema.safeParse(value);
