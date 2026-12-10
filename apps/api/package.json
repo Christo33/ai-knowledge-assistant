@@ -22,9 +22,13 @@
     "mcp:stdio": "node --env-file-if-exists=../../.env dist/mcp/stdio.js",
     "test:mcp:db": "node --test test/mcp-db.test.cjs",
     "test:p10": "node --test test/p10.test.cjs",
-    "test:p10:db": "node --test test/p10-db.test.cjs"
+    "test:p10:db": "node --test test/p10-db.test.cjs",
+    "test:workflow": "node --test test/workflow.test.cjs",
+    "test:workflow:db": "node --test test/workflow-db.test.cjs"
   },
   "dependencies": {
+    "@langchain/core": "1.5.4",
+    "@langchain/langgraph": "1.7.8",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",

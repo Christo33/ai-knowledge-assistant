@@ -12,6 +12,7 @@ import { AGENT_LIMITS, AgentService, agentLimits } from './agent.service';
 @Module({
   imports: [ToolsModule, LlmModule, McpClientModule],
   controllers: [AgentController, McpDiscoveryController],
+  exports: [ExternalTools],
   providers: [
     AgentService,
     ExternalTools,

@@ -5,6 +5,7 @@ export const llmErrors: Record<LlmErrorCode, readonly [number, string]> = {
   context_limit: [400, 'Prompt exceeds the configured model context budget'],
   concurrency_limit: [429, 'Too many concurrent generation requests'],
   rate_limit: [429, 'Generation rate limit reached'],
+  budget_exhausted: [429, 'Workflow generation budget exhausted'],
   timeout: [504, 'Generation deadline exceeded'],
   upstream_auth: [503, 'Provider credentials were rejected'],
   upstream_rejected: [502, 'Provider rejected the generation request'],

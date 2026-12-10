@@ -23,6 +23,12 @@ export function estimateInputTokens(request: GenerationRequest) {
   );
 }
 
+export interface GenerationOptions {
+  reserveAttempt?: () => void;
+  retry?: boolean;
+  countTokens?: boolean;
+}
+
 @Injectable()
 export class LlmService {
   private readonly limits = new LlmLimits();
@@ -53,8 +59,9 @@ export class LlmService {
     promptVersion: string,
     parse: (json: string) => T,
     signal: AbortSignal,
+    options?: GenerationOptions,
   ) {
-    return this.run(providerId, request, promptVersion, parse, signal);
+    return this.run(providerId, request, promptVersion, parse, signal, options);
   }
 
   async toolRound(
@@ -92,6 +99,7 @@ export class LlmService {
     promptVersion: string,
     parse: (json: string) => T,
     parentSignal?: AbortSignal,
+    options?: GenerationOptions,
   ) {
     const start = performance.now();
     let model: string | undefined;
@@ -118,10 +126,15 @@ export class LlmService {
           ? AbortSignal.any([parentSignal, timeout])
           : timeout;
         const reserve = () => {
+          options?.reserveAttempt?.();
           this.limits.recordAttempt();
           attempts++;
         };
-        if (request.responseFormat && provider.countInputTokens) {
+        if (
+          options?.countTokens !== false &&
+          request.responseFormat &&
+          provider.countInputTokens
+        ) {
           reserve();
           try {
             inputTokens = {
@@ -147,6 +160,7 @@ export class LlmService {
           signal,
           deadline,
           reserve,
+          options?.retry,
         );
       });
 
@@ -182,6 +196,7 @@ export class LlmService {
     signal: AbortSignal,
     deadline: number,
     reserveAttempt: () => void,
+    retry = true,
   ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       if (signal.aborted || performance.now() >= deadline)
@@ -198,6 +213,7 @@ export class LlmService {
         if (
           !(error instanceof LlmError) ||
           error.code !== 'upstream_transient' ||
+          !retry ||
           attempt > 0
         )
           throw error;

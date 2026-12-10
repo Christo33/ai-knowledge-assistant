@@ -49,6 +49,7 @@ export type LlmErrorCode =
   | 'context_limit'
   | 'concurrency_limit'
   | 'rate_limit'
+  | 'budget_exhausted'
   | 'timeout'
   | 'upstream_auth'
   | 'upstream_rejected'

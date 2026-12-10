@@ -7,7 +7,7 @@ import {
 import { EmbeddingError } from '../embeddings/embedding-types';
 import { llmErrors } from '../llm/llm-http';
 import { LlmLimits } from '../llm/llm-limits';
-import { LlmService } from '../llm/llm.service';
+import { GenerationOptions, LlmService } from '../llm/llm.service';
 import { LlmError, ProviderId } from '../llm/llm.types';
 import { RetrievalService } from '../retrieval/retrieval.service';
 import { RetrievalMode } from '../retrieval/retrieval.types';
@@ -36,7 +36,11 @@ export class RagService {
     @Inject(RAG_CONFIG) private readonly config: RagConfig,
   ) {}
 
-  async ask(input: RagQuestion, disconnect: AbortSignal) {
+  async ask(
+    input: RagQuestion,
+    disconnect: AbortSignal,
+    generationOptions?: GenerationOptions,
+  ) {
     const start = performance.now();
     const signal = AbortSignal.any([
       AbortSignal.timeout(this.config.timeoutMs),
@@ -128,6 +132,7 @@ export class RagService {
             RAG_PROMPT.version,
             (json) => validateAnswer(json, context.sources),
             signal,
+            generationOptions,
           );
         } catch (error) {
           if (error instanceof LlmError && error.code === 'context_limit') {

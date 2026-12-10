@@ -1,5 +1,15 @@
 # AI Knowledge Assistant 2027 — Master Plan V1.0
 
+## Permanent Real-world Implementation Policy
+
+This policy applies to P11 and all subsequent phases.
+
+- Build operational integrations with official SDKs, real services, actual APIs and persistent databases where applicable.
+- Use explicit **BLOCKED** or **NOT ACTIVATED** status when credentials, permissions or dependencies are missing. Keep live verification pending until authorized real execution succeeds.
+- Keep mocks in isolated automated tests. Record mocked verification separately from live integration verification.
+- Report only measured results, performance, accuracy, token usage and cost. Prohibit dummy integrations, placeholder handlers, fabricated results, hardcoded success states and simulated activation.
+- Prefer free or low-cost services. Obtain explicit approval before any paid API call.
+
 ## Goal
 A portfolio-grade enterprise knowledge and action assistant: grounded document answers, web research, support ticket tools, resumable agent workflows, approval gates and live progress. Apply for jobs alongside development.
 

@@ -13,6 +13,7 @@ import { LlmModule } from './llm/llm.module';
 import { McpHttpModule } from './mcp/mcp-http.module';
 import { PrismaModule } from './prisma.module';
 import { RagModule } from './rag/rag.module';
+import { WorkflowModule } from './workflows/workflow.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { RagModule } from './rag/rag.module';
     DocumentsModule,
     AgentModule,
     McpHttpModule,
+    WorkflowModule,
   ],
   controllers: [HealthController, CollectionsController, DocumentsController],
   providers: [

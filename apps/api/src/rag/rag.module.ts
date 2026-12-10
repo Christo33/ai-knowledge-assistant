@@ -8,6 +8,7 @@ import { RagService } from './rag.service';
 @Module({
   imports: [RetrievalModule, LlmModule],
   controllers: [RagController],
+  exports: [RagService],
   providers: [
     RagService,
     { provide: RAG_CONFIG, useFactory: () => readRagConfig(process.env) },
