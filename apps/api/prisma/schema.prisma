@@ -18,6 +18,8 @@ model KnowledgeCollection {
   documents         Document[]
   embeddingSettings CollectionEmbeddingSettings?
 
+  supportTickets SupportTicket[]
+
   @@map("knowledge_collections")
 }
 
@@ -160,4 +162,39 @@ model EmbeddingJob {
   @@index([status, availableAt], map: "embedding_jobs_queue_idx")
   @@index([collectionId, modelId, status], map: "embedding_jobs_collection_model_idx")
   @@map("embedding_jobs")
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+
+  @@map("ticket_status")
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+
+  @@map("ticket_priority")
+}
+
+model SupportTicket {
+  id           String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collectionId String              @map("collection_id") @db.Uuid
+  collection   KnowledgeCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  number       String              @db.VarChar(32)
+  title        String              @db.VarChar(120)
+  description  String              @db.VarChar(1000)
+  status       TicketStatus        @default(OPEN)
+  priority     TicketPriority      @default(NORMAL)
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  @@unique([collectionId, number])
+  @@index([collectionId, createdAt, id])
+  @@map("support_tickets")
 }

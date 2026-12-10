@@ -6,6 +6,7 @@ import type { ToolDefinition } from '../llm/tool-round.types';
 import { assembleContext, safeFilename } from '../rag/rag-context';
 import { RetrievalService } from '../retrieval/retrieval.service';
 import { RETRIEVAL_MODES, RetrievalHit } from '../retrieval/retrieval.types';
+import { TicketsService } from '../tickets/tickets.service';
 import { ToolPermission, ToolPrincipal } from './tool-permissions';
 
 const format = z.enum(['TXT', 'MARKDOWN', 'PDF']);
@@ -15,6 +16,8 @@ const rank = z.strictObject({
   rank: z.number().int().min(1),
   score: z.number(),
 });
+const ticketStatus = z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']);
+const ticketPriority = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 const citations = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('chunk'),
@@ -44,6 +47,18 @@ const citations = z.discriminatedUnion('kind', [
     status: z.enum(['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED']).nullable(),
   }),
   z.strictObject({
+    kind: z.literal('ticket'),
+    sourceId,
+    collectionId: uuid,
+    ticketId: uuid,
+    number: z.string().max(32),
+    title: z.string().max(120),
+    status: ticketStatus,
+    priority: ticketPriority,
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  }),
+  z.strictObject({
     kind: z.literal('calculation'),
     sourceId,
     result: z.number(),
@@ -56,7 +71,7 @@ const sources = z
       excerpt: z
         .string()
         .min(1)
-        .refine((value) => Array.from(value).length <= 1200),
+        .refine((value) => Array.from(value).length <= 2400),
     }),
   )
   .max(10);
@@ -97,6 +112,7 @@ interface ToolSpec<I extends z.ZodType> {
 
 export interface RegisteredTool {
   definition: ToolDefinition;
+  outputSchema: object;
   access: 'read' | 'write';
   permission: ToolPermission;
   prepare: (args: unknown) => {
@@ -174,6 +190,7 @@ export class ToolRegistry {
   constructor(
     private readonly documents: DocumentsService,
     private readonly retrieval: RetrievalService,
+    private readonly tickets: TicketsService,
   ) {
     this.add({
       name: 'search_knowledge',
@@ -317,19 +334,125 @@ export class ToolRegistry {
         };
       },
     });
+    this.add({
+      name: 'list_tickets',
+      description:
+        'List bounded read-only support ticket metadata in the request collection.',
+      access: 'read',
+      permission: 'ticket:read',
+      input: listInput,
+      output,
+      run: async ({ limit, offset }, principal, signal) => {
+        const rows = await this.tickets.list(
+          principal.collectionId,
+          limit,
+          offset,
+        );
+        signal.throwIfAborted();
+        const nonce = randomBytes(6).toString('hex');
+        const entries = rows.map((row, index) =>
+          this.ticketEvidence(row, `s_${nonce}_${index + 1}`),
+        );
+        return {
+          value: { sources: entries },
+          current: async (nextSignal) => {
+            for (const entry of entries) {
+              nextSignal.throwIfAborted();
+              const row = await this.tickets.get(
+                principal.collectionId,
+                entry.citation.number,
+              );
+              if (
+                entry.excerpt !==
+                this.ticketEvidence(row, entry.citation.sourceId).excerpt
+              )
+                return false;
+            }
+            nextSignal.throwIfAborted();
+            return true;
+          },
+        };
+      },
+    });
+    this.add({
+      name: 'get_ticket',
+      description:
+        'Read a support ticket by its number in the request collection.',
+      access: 'read',
+      permission: 'ticket:read',
+      input: z.strictObject({
+        number: z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/)
+          .transform((value) => value.toUpperCase()),
+      }),
+      output,
+      run: async ({ number }, principal, signal) => {
+        const row = await this.tickets.get(principal.collectionId, number);
+        signal.throwIfAborted();
+        const entry = this.ticketEvidence(
+          row,
+          `s_${randomBytes(6).toString('hex')}_1`,
+          row.description,
+        );
+        return {
+          value: { sources: [entry] },
+          current: async (nextSignal) => {
+            nextSignal.throwIfAborted();
+            const updated = await this.tickets.get(
+              principal.collectionId,
+              number,
+            );
+            nextSignal.throwIfAborted();
+            return (
+              entry.excerpt ===
+              this.ticketEvidence(
+                updated,
+                entry.citation.sourceId,
+                updated.description,
+              ).excerpt
+            );
+          },
+        };
+      },
+    });
+  }
+
+  private ticketEvidence(
+    row: Awaited<ReturnType<TicketsService['list']>>[number],
+    sourceId: string,
+    description?: string,
+  ) {
+    const details = {
+      ticketId: row.id,
+      collectionId: row.collectionId,
+      number: row.number,
+      title: row.title,
+      status: row.status,
+      priority: row.priority,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+    return {
+      citation: { kind: 'ticket' as const, sourceId, ...details },
+      excerpt: JSON.stringify({ ...details, description }),
+    };
   }
 
   get(name: string) {
     return this.tools.get(name);
   }
 
+  available(principal: ToolPrincipal) {
+    return [...this.tools.values()].filter(
+      (tool) =>
+        tool.access === 'read' && principal.permissions.has(tool.permission),
+    );
+  }
+
   definitions(principal: ToolPrincipal) {
-    return [...this.tools.values()]
-      .filter(
-        (tool) =>
-          tool.access === 'read' && principal.permissions.has(tool.permission),
-      )
-      .map((tool) => tool.definition);
+    return this.available(principal).map((tool) => tool.definition);
   }
 
   add<I extends z.ZodType>(spec: ToolSpec<I>) {
@@ -340,12 +463,15 @@ export class ToolRegistry {
       io: 'input',
     });
     delete schema.$schema;
+    const outputSchema = z.toJSONSchema(spec.output, { target: 'draft-7' });
+    delete outputSchema.$schema;
     this.tools.set(spec.name, {
       definition: {
         name: spec.name,
         description: spec.description,
         parameters: schema,
       },
+      outputSchema,
       access: spec.access,
       permission: spec.permission,
       prepare: (raw) => {

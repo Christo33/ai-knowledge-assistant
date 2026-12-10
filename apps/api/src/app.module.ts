@@ -6,9 +6,11 @@ import { DocumentJobs } from './documents/document-jobs';
 import { DocumentWorker } from './documents/document-worker';
 import { DocumentsController } from './documents/documents.controller';
 import { DocumentsModule } from './documents/documents.module';
+import { EmbeddingWorker } from './embeddings/embedding-worker';
 import { EmbeddingModule } from './embeddings/embedding.module';
 import { HealthController } from './health.controller';
 import { LlmModule } from './llm/llm.module';
+import { McpHttpModule } from './mcp/mcp-http.module';
 import { PrismaModule } from './prisma.module';
 import { RagModule } from './rag/rag.module';
 
@@ -20,8 +22,14 @@ import { RagModule } from './rag/rag.module';
     RagModule,
     DocumentsModule,
     AgentModule,
+    McpHttpModule,
   ],
   controllers: [HealthController, CollectionsController, DocumentsController],
-  providers: [CollectionsApiKeyGuard, DocumentJobs, DocumentWorker],
+  providers: [
+    CollectionsApiKeyGuard,
+    DocumentJobs,
+    DocumentWorker,
+    EmbeddingWorker,
+  ],
 })
 export class AppModule {}

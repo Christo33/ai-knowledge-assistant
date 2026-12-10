@@ -2,7 +2,8 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { isCollectionApiAuthenticated } from '../collections/collections-api-key.guard';
 import { DocumentsService } from '../documents/documents.service';
 
-export type ToolPermission = 'knowledge:read' | 'arithmetic:calculate';
+export type ToolPermission =
+  'knowledge:read' | 'ticket:read' | 'arithmetic:calculate';
 export interface ToolPrincipal {
   collectionId: string;
   permissions: ReadonlySet<ToolPermission>;
@@ -19,12 +20,23 @@ export class ToolPermissions {
   ): Promise<ToolPrincipal> {
     if (!isCollectionApiAuthenticated(request))
       throw new UnauthorizedException();
+    return this.trustedCollection(collectionId, signal);
+  }
+
+  async trustedCollection(
+    collectionId: string,
+    signal: AbortSignal,
+  ): Promise<ToolPrincipal> {
     signal.throwIfAborted();
     await this.documents.requireCollection(collectionId);
     signal.throwIfAborted();
     return {
       collectionId: collectionId.toLowerCase(),
-      permissions: new Set(['knowledge:read', 'arithmetic:calculate']),
+      permissions: new Set([
+        'knowledge:read',
+        'ticket:read',
+        'arithmetic:calculate',
+      ]),
     };
   }
 

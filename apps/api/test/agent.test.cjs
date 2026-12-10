@@ -288,6 +288,7 @@ test('dispatcher aborts a slow operation and rejects oversized or malformed succ
     payload: z.string().optional(),
   });
   let aborted = 0;
+  let settled = 0;
   registry.add({
     name: 'test_slow',
     description: 'Fixture',
@@ -297,7 +298,11 @@ test('dispatcher aborts a slow operation and rejects oversized or malformed succ
     output: genericResult,
     run: async (_args, _principal, signal) => {
       signal.addEventListener('abort', () => aborted++, { once: true });
-      await wait(400, undefined, { signal });
+      try {
+        await wait(400, undefined, { signal });
+      } finally {
+        settled++;
+      }
       return { value: { sources: [] } };
     },
   });
@@ -339,6 +344,8 @@ test('dispatcher aborts a slow operation and rejects oversized or malformed succ
   controller.abort();
   await assert.rejects(pending);
   assert.equal(aborted, 2);
+  for (let attempt = 0; attempt < 20 && settled < 2; attempt++) await wait(5);
+  assert.equal(settled, 2);
   for (const [name, code] of [
     ['test_large', 'tool_result_too_large'],
     ['test_invalid', 'invalid_tool_output'],

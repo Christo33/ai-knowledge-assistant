@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { EmbeddingError } from '../embeddings/embedding-types';
+import { LlmLimits } from '../llm/llm-limits';
 import { LlmError } from '../llm/llm.types';
 import type { ToolCall, ToolResult } from '../llm/tool-round.types';
 import { ToolPermissions, ToolPrincipal } from './tool-permissions';
@@ -25,6 +26,7 @@ const forbidden = new Set([
 
 @Injectable()
 export class ToolDispatcher {
+  private readonly active = new LlmLimits();
   constructor(
     private readonly registry: ToolRegistry,
     private readonly permissions: ToolPermissions,
@@ -73,7 +75,7 @@ export class ToolDispatcher {
     deadline.addEventListener('abort', abort, { once: true });
     try {
       const { value, current } = await Promise.race([
-        prepared.run(principal, deadline),
+        this.active.withSlot(() => prepared.run(principal, deadline)),
         aborted,
       ]);
       deadline.throwIfAborted();

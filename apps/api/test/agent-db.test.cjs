@@ -154,7 +154,14 @@ test('real PostgreSQL tools use bound collection and preserve read-only evidence
   const api = await boot(t, (body, _signal, state) => {
     assert.deepEqual(
       body.tools.map((tool) => tool.function.name),
-      ['search_knowledge', 'list_documents', 'get_document', 'calculate'],
+      [
+        'search_knowledge',
+        'list_documents',
+        'get_document',
+        'calculate',
+        'list_tickets',
+        'get_ticket',
+      ],
     );
     if (state.agent === 1)
       return tools(

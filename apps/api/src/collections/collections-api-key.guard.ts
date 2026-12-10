@@ -15,25 +15,26 @@ export function isCollectionApiAuthenticated(request: object) {
 
 const strongKey = /^[0-9a-f]{64}$/;
 
+export function isValidCollectionApiKey(
+  supplied: string | string[] | undefined,
+  expected = process.env.COLLECTIONS_API_KEY,
+): boolean {
+  return Boolean(
+    expected &&
+    strongKey.test(expected) &&
+    typeof supplied === 'string' &&
+    strongKey.test(supplied) &&
+    timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(supplied, 'hex')),
+  );
+}
+
 @Injectable()
 export class CollectionsApiKeyGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    const expected = process.env.COLLECTIONS_API_KEY;
     const request = context.switchToHttp().getRequest<{
       headers: Record<string, string | string[] | undefined>;
     }>();
-    const supplied = request.headers[COLLECTIONS_API_KEY_HEADER];
-
-    if (
-      !expected ||
-      !strongKey.test(expected) ||
-      typeof supplied !== 'string' ||
-      !strongKey.test(supplied) ||
-      !timingSafeEqual(
-        Buffer.from(expected, 'hex'),
-        Buffer.from(supplied, 'hex'),
-      )
-    ) {
+    if (!isValidCollectionApiKey(request.headers[COLLECTIONS_API_KEY_HEADER])) {
       throw new UnauthorizedException('A valid collection API key is required');
     }
 

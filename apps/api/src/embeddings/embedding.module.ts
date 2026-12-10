@@ -9,17 +9,20 @@ import { EmbeddingIndexService } from './embedding-index.service';
 import { EmbeddingJobs } from './embedding-jobs';
 import { EmbeddingProviderService } from './embedding-provider.service';
 import { EmbeddingRegistry } from './embedding-registry';
-import { EmbeddingWorker } from './embedding-worker';
 import { SemanticSearchService } from './semantic-search.service';
 
 @Module({
   imports: [PrismaModule],
   controllers: [EmbeddingModelsController, CollectionEmbeddingsController],
-  exports: [SemanticSearchService],
+  exports: [
+    SemanticSearchService,
+    EmbeddingJobs,
+    EmbeddingProviderService,
+    EmbeddingRegistry,
+  ],
   providers: [
     EmbeddingIndexService,
     EmbeddingJobs,
-    EmbeddingWorker,
     EmbeddingProviderService,
     SemanticSearchService,
     {
