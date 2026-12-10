@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider   = "prisma-client-js"
   engineType = "client"
 }
 
@@ -15,5 +15,68 @@ model KnowledgeCollection {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  documents Document[]
+
   @@map("knowledge_collections")
+}
+
+enum DocumentFormat {
+  PDF
+  TXT
+  MARKDOWN
+
+  @@map("document_format")
+}
+
+enum DocumentJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+
+  @@map("document_job_status")
+}
+
+model Document {
+  id           String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collectionId String                 @map("collection_id") @db.Uuid
+  collection   KnowledgeCollection    @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  filename     String                 @db.VarChar(255)
+  format       DocumentFormat
+  sha256       String                 @db.Char(64)
+  sizeBytes    Int                    @map("size_bytes")
+  payload      Bytes
+  createdAt    DateTime               @default(now()) @map("created_at")
+  job          DocumentProcessingJob?
+  chunks       DocumentChunk[]
+
+  @@unique([collectionId, sha256])
+  @@index([collectionId, createdAt, id])
+  @@map("documents")
+}
+
+model DocumentChunk {
+  documentId String   @map("document_id") @db.Uuid
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  position   Int
+  start      Int
+  content    String
+
+  @@id([documentId, position])
+  @@map("document_chunks")
+}
+
+model DocumentProcessingJob {
+  documentId  String            @id @map("document_id") @db.Uuid
+  document    Document          @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  status      DocumentJobStatus @default(QUEUED)
+  attempts    Int               @default(0)
+  availableAt DateTime          @default(now()) @map("available_at")
+  leaseUntil  DateTime?         @map("lease_until")
+  leaseToken  String?           @map("lease_token") @db.Uuid
+  errorCode   String?           @map("error_code") @db.VarChar(32)
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  @@index([status, availableAt, documentId])
+  @@map("document_processing_jobs")
 }

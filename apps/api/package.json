@@ -8,7 +8,9 @@
     "dev": "node --env-file-if-exists=../../.env --watch -r ts-node/register src/main.ts",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
     "lint": "eslint src",
-    "test:llm": "node --test test/llm.test.cjs"
+    "test:llm": "node --test test/llm.test.cjs",
+    "test:ingestion": "node --test test/ingestion.test.cjs",
+    "test:ingestion:db": "node --test test/ingestion-db.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -24,6 +26,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@types/multer": "2.3.0",
     "@types/node": "^24.0.0",
     "prisma": "6.19.3",
     "ts-node": "^10.9.2"
