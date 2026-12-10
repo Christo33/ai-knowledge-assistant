@@ -57,3 +57,7 @@ Working releases after LLM, RAG, MCP, agent workflows and deployment. Evaluation
 
 ## Status
 Initial commit 7230b1b contains README and .gitignore only. P01 step 001 inspected. Other implementation steps pending. Work on development branch before merging.
+
+## P11-V verification milestone
+
+P11-V is a verification and activation gate outside the original 130 implementation steps. Local PostgreSQL ingestion, keyword retrieval, read-only MCP and explicit LangGraph workflows were verified. External activation remains blocked by missing authorized credentials and unconfirmed account-specific free usage. The local graph and database baseline can support P12 development. Full external acceptance remains open. [P11-V activation record](P11_V_ACTIVATION.md)
