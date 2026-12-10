@@ -25,7 +25,8 @@
     "test:p10:db": "node --test test/p10-db.test.cjs",
     "test:workflow": "node --test test/workflow.test.cjs",
     "test:workflow:db": "node --test test/workflow-db.test.cjs",
-    "test:memory:db": "node --test test/memory-db.test.cjs"
+    "test:memory:db": "node --test test/memory-db.test.cjs",
+    "test:approval:db": "node --test test/approval-db.test.cjs"
   },
   "dependencies": {
     "@langchain/core": "1.5.4",

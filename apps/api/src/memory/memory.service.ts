@@ -245,7 +245,7 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async owned(session: MemorySession, id: string) {
+  async requireConversation(session: MemorySession, id: string) {
     const row = await this.db.conversation.findFirst({
       where: { id, ...this.scope(session) },
     });
@@ -325,7 +325,7 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
     return !!row?.locked;
   }
 
-  private lock<T>(id: string, work: () => Promise<T>) {
+  withConversationLock<T>(id: string, work: () => Promise<T>) {
     if (this.stop.signal.aborted) throw new ServiceUnavailableException();
     const operation = this.db.$transaction(
       async (tx) => {
@@ -350,11 +350,11 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
     raw: unknown,
     signal: AbortSignal,
   ) {
-    await this.owned(session, conversationId);
+    await this.requireConversation(session, conversationId);
     const input = permittedInput(raw, session.collectionId);
     const inputHash = digest(JSON.stringify(canonical(input)));
-    return this.lock(conversationId, async () => {
-      await this.owned(session, conversationId);
+    return this.withConversationLock(conversationId, async () => {
+      await this.requireConversation(session, conversationId);
       const existing = await this.db.memoryExecution.findUnique({
         where: {
           conversationId_idempotencyKey: { conversationId, idempotencyKey },
@@ -404,9 +404,9 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
     id: string,
     signal: AbortSignal,
   ) {
-    await this.owned(session, conversationId);
-    return this.lock(conversationId, async () => {
-      await this.owned(session, conversationId);
+    await this.requireConversation(session, conversationId);
+    return this.withConversationLock(conversationId, async () => {
+      await this.requireConversation(session, conversationId);
       const execution = await this.db.memoryExecution.findFirst({
         where: { id, conversationId },
       });
@@ -688,7 +688,7 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async removeConversation(id: string) {
-    await this.lock(id, async () => {
+    await this.withConversationLock(id, async () => {
       if (
         !(await this.db.conversation.findUnique({
           where: { id },
@@ -696,15 +696,40 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
         }))
       )
         return;
-      await this.db.conversation.update({
-        where: { id },
-        data: { deleting: true },
+      const approvalThreads = await this.db.$transaction(async (tx) => {
+        await tx.conversation.update({
+          where: { id },
+          data: { deleting: true },
+        });
+        const approvals = await tx.ticketApproval.findMany({
+          where: { conversationId: id },
+        });
+        for (const row of approvals) {
+          if (!['pending', 'approved'].includes(row.status)) continue;
+          await tx.ticketApproval.update({
+            where: { id: row.id },
+            data: { status: 'revoked' },
+          });
+          await tx.ticketApprovalAudit.create({
+            data: {
+              approvalId: row.id,
+              executionId: row.executionId,
+              principalId: row.principalId,
+              sessionId: row.sessionId,
+              collectionId: row.collectionId,
+              tool: row.tool,
+              event: 'revoked',
+              outcome: 'conversation_deleted',
+            },
+          });
+        }
+        return approvals;
       });
       const threads = await this.db.memoryExecution.findMany({
         where: { conversationId: id },
         select: { threadId: true },
       });
-      for (const { threadId } of threads)
+      for (const { threadId } of [...threads, ...approvalThreads])
         await this.checkpoints.saver.deleteThread(threadId);
       await this.db.conversation.delete({ where: { id } });
     });
@@ -730,7 +755,7 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
     });
     for (const row of stale) {
       if (this.stop.signal.aborted) return;
-      await this.lock(row.conversationId, async () => {
+      await this.withConversationLock(row.conversationId, async () => {
         const current = await this.db.memoryExecution.findUnique({
           where: { id: row.id },
         });
@@ -748,7 +773,7 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
     });
     for (const row of checkpoints) {
       if (this.stop.signal.aborted) return;
-      await this.lock(row.conversationId, async () => {
+      await this.withConversationLock(row.conversationId, async () => {
         const current = await this.db.memoryExecution.findUnique({
           where: { id: row.id },
         });

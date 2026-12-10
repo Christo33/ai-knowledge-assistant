@@ -7,6 +7,7 @@ import { MemoryService } from './memory.service';
 
 @Module({
   imports: [PrismaModule, WorkflowModule],
+  exports: [MemoryService, CheckpointStore],
   controllers: [MemoryController],
   providers: [MemoryService, CheckpointStore],
 })

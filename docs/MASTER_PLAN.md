@@ -65,3 +65,7 @@ P11-V is a verification and activation gate outside the original 130 implementat
 ## P12 implementation and verification
 
 PostgreSQL-backed conversation history and LangGraph checkpoints are live verified locally. An authorized restart test resumed a keyword workflow after process termination, preserved its execution budget and retrieved the original history. Isolation, retention and interrupted deletion passed against disposable PostgreSQL data. Persistent execution currently supports explicit local read-only operations. Persistent external calls and history-assisted generation remain unimplemented. No provider activation or P13 approval work took place. [P12 setup and verification](P12_SETUP.md)
+
+## P13 implementation and verification
+
+Verification-only PostgreSQL ticket creation and optimistic updates are live verified with an explicit Unix-socket principal and official LangGraph approval checkpoints. Rejection, expiry, revocation, argument binding, transactional rollback and both process-crash recovery windows passed in disposable PostgreSQL collections. Production write activation remains disabled. P14 user authentication and RBAC are still required. [P13 setup and verification](P13_SETUP.md)

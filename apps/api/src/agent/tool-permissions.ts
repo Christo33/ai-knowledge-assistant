@@ -15,8 +15,11 @@ export interface ToolPrincipal {
   remoteTool?: { name: string; arguments: Record<string, unknown> };
 }
 
+export type ToolAccess =
+  'read' | 'compute' | 'external_read' | 'write' | 'unsupported';
+
 interface ToolRule {
-  access: 'read' | 'write';
+  access: ToolAccess;
   permission: ToolPermission;
   definition: { name: string };
 }
@@ -59,7 +62,9 @@ export class ToolPermissions {
 
 export function permitsTool(principal: ToolPrincipal, rule: ToolRule) {
   return (
-    rule.access === 'read' &&
+    (rule.access === 'read' ||
+      rule.access === 'compute' ||
+      rule.access === 'external_read') &&
     principal.permissions.has(rule.permission) &&
     (rule.permission !== 'mcp:remote' ||
       principal.remoteTool?.name === rule.definition.name) &&

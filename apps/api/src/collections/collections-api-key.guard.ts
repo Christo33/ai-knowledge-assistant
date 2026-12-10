@@ -28,17 +28,21 @@ export function isValidCollectionApiKey(
   );
 }
 
+export function authenticateCollectionRequest(request: {
+  headers: Record<string, string | string[] | undefined>;
+}) {
+  if (!isValidCollectionApiKey(request.headers[COLLECTIONS_API_KEY_HEADER]))
+    throw new UnauthorizedException('A valid collection API key is required');
+  authenticatedRequests.add(request);
+}
+
 @Injectable()
 export class CollectionsApiKeyGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<{
       headers: Record<string, string | string[] | undefined>;
     }>();
-    if (!isValidCollectionApiKey(request.headers[COLLECTIONS_API_KEY_HEADER])) {
-      throw new UnauthorizedException('A valid collection API key is required');
-    }
-
-    authenticatedRequests.add(request);
+    authenticateCollectionRequest(request);
     return true;
   }
 }

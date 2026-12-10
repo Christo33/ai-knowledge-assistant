@@ -188,12 +188,14 @@ model SupportTicket {
   collectionId String              @map("collection_id") @db.Uuid
   collection   KnowledgeCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
   number       String              @db.VarChar(32)
-  title        String              @db.VarChar(120)
-  description  String              @db.VarChar(1000)
+  title        String              @db.VarChar(200)
+  description  String              @db.VarChar(4000)
   status       TicketStatus        @default(OPEN)
   priority     TicketPriority      @default(NORMAL)
   createdAt    DateTime            @default(now()) @map("created_at")
   updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  version Int @default(0)
 
   @@unique([collectionId, number])
   @@index([collectionId, createdAt, id])
@@ -225,6 +227,9 @@ model Conversation {
   session      MemorySession @relation(fields: [sessionId, collectionId], references: [id, collectionId], onDelete: Cascade)
   executions   MemoryExecution[]
 
+  approvals TicketApproval[]
+
+  @@unique([id, sessionId, collectionId])
   @@index([sessionId, createdAt, id])
   @@index([expiresAt])
   @@map("conversations")
@@ -272,4 +277,53 @@ model ConversationMessage {
   @@unique([executionId, role])
   @@index([conversationId, seq])
   @@map("conversation_messages")
+}
+
+model TicketApproval {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  executionId    String @unique @db.Uuid
+  threadId       String @unique @db.Uuid
+  idempotencyKey String @db.Uuid
+  collectionId   String @db.Uuid
+  sessionId      String @db.Uuid
+  principalId    String @db.Uuid
+  conversationId String @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId, sessionId, collectionId], references: [id, sessionId, collectionId], onDelete: Cascade)
+  tool           String @db.VarChar(24)
+  schemaVersion  Int
+  arguments      Json
+  argumentsHash  String @db.Char(64)
+  targetId       String? @db.Uuid
+  targetVersion  Int?
+  status         String @default("pending") @db.VarChar(16)
+  waiting        Boolean @default(false)
+  graphDone      Boolean @default(false)
+  graphAttempts  Int @default(0)
+  checkpoints    Int @default(0)
+  checkpointBytes Int @default(0)
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+  receipt        Json?
+
+  @@unique([conversationId, idempotencyKey])
+  @@index([sessionId, principalId, createdAt, id])
+  @@index([status, expiresAt])
+  @@map("ticket_approvals")
+}
+
+model TicketApprovalAudit {
+  id           BigInt @id @default(autoincrement())
+  approvalId   String @db.Uuid
+  executionId  String @db.Uuid
+  principalId  String @db.Uuid
+  sessionId    String @db.Uuid
+  collectionId String @db.Uuid
+  tool         String @db.VarChar(24)
+  event        String @db.VarChar(32)
+  outcome      String @db.VarChar(40)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([approvalId, id])
+  @@map("ticket_approval_audit")
 }

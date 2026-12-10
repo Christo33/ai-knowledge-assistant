@@ -53,7 +53,7 @@ export class ExternalTools implements OnModuleInit {
       name: 'search_web',
       description:
         'Look up the public query explicitly approved by the caller. Returns search snippets.',
-      access: 'read',
+      access: 'external_read',
       permission: 'research:external',
       timeoutMs: 15_000,
       input: noArguments,
@@ -90,7 +90,7 @@ export class ExternalTools implements OnModuleInit {
         this.registry.add({
           name,
           description: tool.description,
-          access: 'read',
+          access: 'external_read',
           permission: 'mcp:remote',
           input: noArguments,
           output: toolOutput,

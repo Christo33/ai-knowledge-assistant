@@ -8,7 +8,12 @@ import { RetrievalService } from '../retrieval/retrieval.service';
 import { RETRIEVAL_MODES, RetrievalHit } from '../retrieval/retrieval.types';
 import { TicketsService } from '../tickets/tickets.service';
 import { webUrl, published } from '../research/search-provider';
-import { permitsTool, ToolPermission, ToolPrincipal } from './tool-permissions';
+import {
+  permitsTool,
+  ToolAccess,
+  ToolPermission,
+  ToolPrincipal,
+} from './tool-permissions';
 
 const format = z.enum(['TXT', 'MARKDOWN', 'PDF']);
 const uuid = z.uuid();
@@ -68,7 +73,7 @@ const citations = z.discriminatedUnion('kind', [
     collectionId: uuid,
     ticketId: uuid,
     number: z.string().max(32),
-    title: z.string().max(120),
+    title: z.string().max(200),
     status: ticketStatus,
     priority: ticketPriority,
     createdAt: z.iso.datetime(),
@@ -116,7 +121,7 @@ interface ToolRun {
 interface ToolSpec<I extends z.ZodType> {
   name: string;
   description: string;
-  access: 'read' | 'write';
+  access: ToolAccess;
   permission: ToolPermission;
   timeoutMs?: number;
   input: I;
@@ -131,7 +136,7 @@ interface ToolSpec<I extends z.ZodType> {
 export interface RegisteredTool {
   definition: ToolDefinition;
   outputSchema: object;
-  access: 'read' | 'write';
+  access: ToolAccess;
   permission: ToolPermission;
   timeoutMs?: number;
   prepare: (args: unknown) => {
@@ -331,7 +336,7 @@ export class ToolRegistry {
     this.add({
       name: 'calculate',
       description: 'Add, subtract, multiply or divide two finite numbers.',
-      access: 'read',
+      access: 'compute',
       permission: 'arithmetic:calculate',
       input: calcInput,
       output,

@@ -145,6 +145,10 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
     this.persistentGraph ??= this.compile(checkpointer);
   }
 
+  withWorkflowSlot<T>(operation: () => Promise<T>) {
+    return this.requests.withSlot(operation);
+  }
+
   async run(
     request: object,
     input: WorkflowInput,
@@ -199,7 +203,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
       if (signal.aborted) abort();
     });
     try {
-      const work = this.requests.withSlot(async () => {
+      const work = this.withWorkflowSlot(async () => {
         signal.throwIfAborted();
         this.requests.recordAttempt();
         const principal = await this.permissions.principal(
