@@ -1,0 +1,49 @@
+# AI Knowledge Assistant 2027 — Master Plan V1.0
+
+## Goal
+A portfolio-grade enterprise knowledge and action assistant: grounded document answers, web research, support ticket tools, resumable agent workflows, approval gates and live progress. Apply for jobs alongside development.
+
+## Stack and constraints
+Node.js 24, TypeScript, NestJS, React/Vite/MUI, REST/Swagger, PostgreSQL/pgvector, Prisma, provider-independent LLM and embeddings, prompt templates, structured output, hybrid retrieval and reranking, MCP TypeScript SDK client/server, LangChain.js/LangGraph.js, persistent workflow state and memory, authentication/authorization, injection defenses, evaluation, token/cost tracking, OpenTelemetry, Jest/Playwright, Docker/Compose, GitHub Actions, Jenkins, Kubernetes/Helm, cloud deployment, WebSocket/Socket.IO, SSE, event-driven architecture, resource monitoring and graceful recovery.
+8 GB RAM, 8 logical CPUs, Windows/WSL2: no local heavy LLM, no Redis or extra services without evidence. Run Jenkins and Kubernetes separately from normal development; measure actual memory and CPU. Configurable ports, start/stop/restart commands, bounded concurrency. Hostinger shared hosting is not assumed to support PostgreSQL, containers or WebSockets; choose compatible hosting later. Prefer low-cost providers; enforce budgets. Public repository: no credentials or private documents.
+
+## Architecture
+React -> NestJS -> LangGraph -> LLM/RAG/MCP tools -> PostgreSQL. REST for CRUD/auth, SSE for token streaming, Socket.IO for live workflow/upload/approval events; authenticated subscriptions, reconnect and state resync, HTTP fallback. MCP tools enforce authorization server-side. Writes require exact-argument approval and idempotency. Web search must not leak private content.
+
+## Roadmap (26 phases, five steps each)
+Each phase ends with focused verification and English/Malayalam learning notes. Essential security and tests start with the feature, not at the final hardening phase. No fabricated AI results.
+
+| Phase | Five implementation steps |
+|---|---|
+| P01 Foundation | Inspect repository; configure workspace/Node/TS; scaffold NestJS/React; configure env/lint/format; verify build and health |
+| P02 Database/API | PostgreSQL/pgvector; schema; Prisma migrations; DTO/REST; Swagger/connectivity |
+| P03 LLM | Provider interface; real provider; prompt templates; structured output; timeout/retry/errors |
+| P04 Ingestion | Secure upload; PDF/TXT/MD extraction; chunking; metadata/jobs; duplicate/failure handling |
+| P05 Embeddings | Provider; store vectors; similarity search; filters/thresholds; retrieval tests |
+| P06 RAG | Retrieval pipeline; context assembly; citations; abstention; answer tests |
+| P07 Hybrid retrieval | Full-text; vector+keyword; rank fusion; reranking; quality/latency comparison |
+| P08 Tool calling | Schemas; registry; dispatch; permission validation; bounded loops/errors |
+| P09 MCP server | SDK; knowledge tools; ticket tools; transport/auth; discovery/execution tests |
+| P10 MCP client/research | Lifecycle; discovery; web provider; source normalization; timeout/recovery |
+| P11 LangGraph | Typed state; routing/planning; knowledge/research/action nodes; conditional edges; workflow tests |
+| P12 Memory/state | Checkpoints; history; bounded memory; resume; isolation/deletion |
+| P13 Human approval | Read/write classification; interrupt; approve/reject API; bind exact args; idempotency/audit |
+| P14 Auth hardening | Authentication; JWT/refresh rotation; RBAC; ownership; access tests |
+| P15 AI security | Injection defenses; untrusted outputs; allowlists; budgets/rate limits; adversarial tests |
+| P16 Evaluation | Labeled dataset; Recall@K/MRR; groundedness/citations; tool safety; regression reports |
+| P17 Observability | Structured logs; traces; token/cost; budgets; metrics API |
+| P18 WebSocket | Authenticated gateway; event schemas; user-scoped rooms; reconnect/resync; integration tests |
+| P19 SSE | Token streaming; cancellation; heartbeat/reconnect; fallback; stream tests |
+| P20 React UI | Chat/citations; documents; workflow live view; approvals/tickets; monitoring/evals |
+| P21 Resource optimization | Measure baseline; running modes; resource limits; configurable ports; lifecycle/recovery |
+| P22 Tests/Docker | Unit/integration; E2E/security; Dockerfiles; Compose; reproducibility |
+| P23 GitHub Actions | Install/build; tests; evaluation gate; image build; secrets/artifact checks |
+| P24 Cloud/portfolio | Select host; deploy securely; smoke tests; README/demo; interview notes |
+| P25 Jenkins | Isolated setup; Jenkinsfile; build/test; image pipeline; verify and stop |
+| P26 Kubernetes/Helm | Lightweight cluster; deployments/services; config/secrets/ingress; Helm/rollout; recovery tests and cleanup |
+
+## Acceptance
+Working releases after LLM, RAG, MCP, agent workflows and deployment. Evaluation targets (not measured): Recall@5 >=85%, citation correctness >=90%, grounded answers >=90%, correct tool selection >=95%, zero unauthorized or unapproved writes in test suite. No phase marked complete without evidence. Deployment and provider pricing pending verification.
+
+## Status
+Initial commit 7230b1b contains README and .gitignore only. P01 step 001 inspected. Other implementation steps pending. Work on development branch before merging.
