@@ -1,6 +1,12 @@
 import 'reflect-metadata';
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import {
+  COLLECTIONS_API_KEY_HEADER,
+  COLLECTIONS_AUTH_SCHEME,
+} from './collections/collections-api-key.guard';
 
 async function bootstrap() {
   const port = Number(process.env.API_PORT ?? 4200);
@@ -11,6 +17,31 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:4201' });
   app.enableShutdownHooks();
+  app.useGlobalPipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
+  if (process.env.NODE_ENV === 'development') {
+    const config = new DocumentBuilder()
+      .setTitle('AI Knowledge Assistant')
+      .setVersion('0.1.0')
+      .addApiKey(
+        { type: 'apiKey', in: 'header', name: COLLECTIONS_API_KEY_HEADER },
+        COLLECTIONS_AUTH_SCHEME,
+      )
+      .build();
+    SwaggerModule.setup(
+      'docs',
+      app,
+      () => SwaggerModule.createDocument(app, config),
+      {
+        useGlobalPrefix: true,
+      },
+    );
+  }
   await app.listen(port, '127.0.0.1');
 }
 bootstrap().catch((error: unknown) => {

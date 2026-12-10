@@ -13,6 +13,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "dev:api": "npm run dev -w @aka/api",
     "dev:web": "npm run dev -w @aka/web",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
     "format": "prettier --write apps docs",
     "format:check": "prettier --check apps",
     "lint": "npm run lint --workspaces"
