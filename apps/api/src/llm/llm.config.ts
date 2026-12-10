@@ -4,6 +4,7 @@ interface ModelConfig {
   apiKey: string;
   model: string;
   contextTokens: number;
+  toolsEnabled: boolean;
 }
 
 export type ProviderConfig =
@@ -41,7 +42,12 @@ function modelConfig(
     contextTokens <= MAX_OUTPUT_TOKENS + 256
   )
     return;
-  return { apiKey, model, contextTokens };
+  return {
+    apiKey,
+    model,
+    contextTokens,
+    toolsEnabled: env[prefix + '_TOOL_CALLING_ENABLED'] === 'true',
+  };
 }
 
 export function readLlmConfig(env: NodeJS.ProcessEnv): LlmConfig {

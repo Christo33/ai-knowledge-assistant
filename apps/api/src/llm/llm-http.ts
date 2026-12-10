@@ -11,5 +11,9 @@ export const llmErrors: Record<LlmErrorCode, readonly [number, string]> = {
   upstream_transient: [503, 'Provider is temporarily unavailable'],
   invalid_output: [502, 'Provider returned invalid or incomplete output'],
   invalid_citation: [502, 'Provider returned unsupported citations'],
+  tool_calling_unsupported: [
+    422,
+    'Native tool calling is not enabled for this provider model',
+  ],
   internal: [500, 'Generation failed'],
 };

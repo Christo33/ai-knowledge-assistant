@@ -4,14 +4,13 @@ import { LlmLimits } from './llm-limits';
 import {
   GenerationRequest,
   LlmError,
-  LlmProvider,
   MAX_OUTPUT_TOKENS,
   ProviderId,
-  ProviderResult,
   TokenUsage,
 } from './llm.types';
 import { GENERAL_ANSWER_PROMPT } from './prompt';
 import { ProviderRegistry } from './provider.registry';
+import type { ToolRoundRequest } from './tool-round.types';
 import { parseAnswer } from './structured-output';
 
 export function estimateInputTokens(request: GenerationRequest) {
@@ -56,6 +55,35 @@ export class LlmService {
     signal: AbortSignal,
   ) {
     return this.run(providerId, request, promptVersion, parse, signal);
+  }
+
+  async toolRound(
+    providerId: ProviderId,
+    request: ToolRoundRequest,
+    parent: AbortSignal,
+    reserve: (input: number, output: number) => void,
+  ) {
+    const provider = this.registry.get(providerId);
+    const native = provider.toolRound?.bind(provider);
+    if (!provider.toolsEnabled || !native)
+      throw new LlmError('tool_calling_unsupported');
+    const input = Buffer.byteLength(JSON.stringify(request), 'utf8') + 512;
+    if (input + request.maxOutputTokens > provider.contextTokens)
+      throw new LlmError('context_limit');
+    return this.limits.withSlot(async () => {
+      const timeout = AbortSignal.timeout(this.registry.timeoutMs);
+      const signal = AbortSignal.any([timeout, parent]);
+      const result = await this.withRetry(
+        () => native(request, signal),
+        signal,
+        performance.now() + this.registry.timeoutMs,
+        () => {
+          reserve(input, request.maxOutputTokens);
+          this.limits.recordAttempt();
+        },
+      );
+      return { ...result, model: provider.model };
+    });
   }
 
   private async run<T>(
@@ -114,9 +142,8 @@ export class LlmService {
           )
             throw new LlmError('context_limit');
         }
-        return this.generateWithRetry(
-          provider,
-          request,
+        return this.withRetry(
+          () => provider.generate(request, signal),
           signal,
           deadline,
           reserve,
@@ -150,19 +177,18 @@ export class LlmService {
     }
   }
 
-  private async generateWithRetry(
-    provider: LlmProvider,
-    request: GenerationRequest,
+  private async withRetry<T>(
+    run: () => Promise<T>,
     signal: AbortSignal,
     deadline: number,
     reserveAttempt: () => void,
-  ): Promise<ProviderResult> {
+  ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       if (signal.aborted || performance.now() >= deadline)
         throw new LlmError('timeout');
       reserveAttempt();
       try {
-        const result = await provider.generate(request, signal);
+        const result = await run();
         if (signal.aborted || performance.now() >= deadline)
           throw new LlmError('timeout');
         return result;

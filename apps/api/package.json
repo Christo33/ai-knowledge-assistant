@@ -16,7 +16,9 @@
     "test:rag": "node --test test/rag.test.cjs",
     "test:rag:db": "node --test test/rag-db.test.cjs",
     "test:retrieval": "node --test test/retrieval.test.cjs",
-    "test:retrieval:db": "node --test test/retrieval-db.test.cjs"
+    "test:retrieval:db": "node --test test/retrieval-db.test.cjs",
+    "test:agent": "node --test test/agent.test.cjs",
+    "test:agent:db": "node --test test/agent-db.test.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

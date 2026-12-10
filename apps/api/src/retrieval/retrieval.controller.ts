@@ -33,7 +33,6 @@ import {
   MAX_QUERY_CHARACTERS,
 } from '../embeddings/embedding-types';
 import { llmErrors } from '../llm/llm-http';
-import { LlmLimits } from '../llm/llm-limits';
 import { LlmError } from '../llm/llm.types';
 import { RetrievalParametersDto } from './retrieval.dto';
 import { RetrievalService } from './retrieval.service';
@@ -66,8 +65,6 @@ class RetrievalSearchDto extends RetrievalParametersDto {
 @UseGuards(CollectionsApiKeyGuard)
 @Controller('retrieval')
 export class RetrievalController {
-  private readonly requests = new LlmLimits();
-
   constructor(private readonly retrieval: RetrievalService) {}
 
   @Post('search')
@@ -91,36 +88,33 @@ export class RetrievalController {
       disconnect.signal,
     ]);
     try {
-      return await this.requests.withSlot(async () => {
-        this.requests.recordAttempt();
-        const result = await this.retrieval.retrieve(
-          dto.collectionId,
-          dto.query.trim(),
-          {
-            ...dto,
-            minimum: () => dto.minSimilarity ?? -1,
-            signal,
-          },
-        );
-        return {
-          ...result,
-          hits: result.hits.map((hit) => ({
-            documentId: hit.documentId,
-            collectionId: hit.collectionId,
-            chunkIndex: hit.chunkIndex,
-            filename: /[\p{Cc}\p{Cf}/\\]/u.test(hit.filename)
-              ? 'document'
-              : hit.filename,
-            format: hit.format,
-            start: hit.start,
-            page: hit.page,
-            content: hit.content,
-            methods: hit.methods,
-            rrfScore: hit.rrfScore,
-            rerankBoost: hit.rerankBoost,
-          })),
-        };
-      });
+      const result = await this.retrieval.retrieveLimited(
+        dto.collectionId,
+        dto.query.trim(),
+        {
+          ...dto,
+          minimum: () => dto.minSimilarity ?? -1,
+          signal,
+        },
+      );
+      return {
+        ...result,
+        hits: result.hits.map((hit) => ({
+          documentId: hit.documentId,
+          collectionId: hit.collectionId,
+          chunkIndex: hit.chunkIndex,
+          filename: /[\p{Cc}\p{Cf}/\\]/u.test(hit.filename)
+            ? 'document'
+            : hit.filename,
+          format: hit.format,
+          start: hit.start,
+          page: hit.page,
+          content: hit.content,
+          methods: hit.methods,
+          rrfScore: hit.rrfScore,
+          rerankBoost: hit.rerankBoost,
+        })),
+      };
     } catch (error) {
       if (signal.aborted)
         throw new HttpException(

@@ -8,6 +8,11 @@ import { timingSafeEqual } from 'node:crypto';
 
 export const COLLECTIONS_API_KEY_HEADER = 'x-api-key';
 export const COLLECTIONS_AUTH_SCHEME = 'collections-api-key';
+const authenticatedRequests = new WeakSet<object>();
+export function isCollectionApiAuthenticated(request: object) {
+  return authenticatedRequests.has(request);
+}
+
 const strongKey = /^[0-9a-f]{64}$/;
 
 @Injectable()
@@ -32,6 +37,7 @@ export class CollectionsApiKeyGuard implements CanActivate {
       throw new UnauthorizedException('A valid collection API key is required');
     }
 
+    authenticatedRequests.add(request);
     return true;
   }
 }

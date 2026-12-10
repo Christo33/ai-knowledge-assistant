@@ -1,3 +1,5 @@
+import { geminiToolRound } from './native-tool-rounds';
+import type { ToolRoundRequest } from './tool-round.types';
 import { z } from 'zod';
 import { ProviderConfig } from './llm.config';
 import { GenerationRequest, LlmError, LlmProvider } from './llm.types';
@@ -34,6 +36,7 @@ export class GeminiProvider implements LlmProvider {
   readonly id = 'gemini';
   readonly model: string;
   readonly contextTokens: number;
+  readonly toolsEnabled: boolean;
 
   constructor(
     private readonly config: Extract<ProviderConfig, { id: 'gemini' }>,
@@ -41,6 +44,7 @@ export class GeminiProvider implements LlmProvider {
   ) {
     this.model = config.model;
     this.contextTokens = config.contextTokens;
+    this.toolsEnabled = config.toolsEnabled;
   }
 
   private body(request: GenerationRequest) {
@@ -73,6 +77,16 @@ export class GeminiProvider implements LlmProvider {
       .safeParse(response);
     if (!result.success) throw new LlmError('invalid_output');
     return result.data.totalTokens;
+  }
+
+  toolRound(request: ToolRoundRequest, signal: AbortSignal) {
+    return geminiToolRound(
+      this.fetcher,
+      this.config.apiKey,
+      this.model,
+      request,
+      signal,
+    );
   }
 
   async generate(request: GenerationRequest, signal: AbortSignal) {

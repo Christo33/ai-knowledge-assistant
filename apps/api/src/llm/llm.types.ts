@@ -1,3 +1,5 @@
+import type { ToolRound, ToolRoundRequest } from './tool-round.types';
+
 export const PROVIDERS = ['gemini', 'groq'] as const;
 export type ProviderId = (typeof PROVIDERS)[number];
 
@@ -27,6 +29,11 @@ export interface LlmProvider {
   id: ProviderId;
   model: string;
   contextTokens: number;
+  toolsEnabled?: boolean;
+  toolRound?(
+    request: ToolRoundRequest,
+    signal: AbortSignal,
+  ): Promise<ToolRound>;
   generate(
     request: GenerationRequest,
     signal: AbortSignal,
@@ -48,6 +55,7 @@ export type LlmErrorCode =
   | 'upstream_transient'
   | 'invalid_output'
   | 'invalid_citation'
+  | 'tool_calling_unsupported'
   | 'internal';
 
 export class LlmError extends Error {

@@ -1,3 +1,5 @@
+import { groqToolRound } from './native-tool-rounds';
+import type { ToolRoundRequest } from './tool-round.types';
 import { z } from 'zod';
 import { ProviderConfig } from './llm.config';
 import { GenerationRequest, LlmError, LlmProvider } from './llm.types';
@@ -29,6 +31,7 @@ export class GroqProvider implements LlmProvider {
   readonly id = 'groq';
   readonly model: string;
   readonly contextTokens: number;
+  readonly toolsEnabled: boolean;
 
   constructor(
     private readonly config: Extract<ProviderConfig, { id: 'groq' }>,
@@ -36,6 +39,17 @@ export class GroqProvider implements LlmProvider {
   ) {
     this.model = config.model;
     this.contextTokens = config.contextTokens;
+    this.toolsEnabled = config.toolsEnabled;
+  }
+
+  toolRound(request: ToolRoundRequest, signal: AbortSignal) {
+    return groqToolRound(
+      this.fetcher,
+      this.config.apiKey,
+      this.model,
+      request,
+      signal,
+    );
   }
 
   async generate(request: GenerationRequest, signal: AbortSignal) {

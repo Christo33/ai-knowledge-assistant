@@ -32,7 +32,7 @@ function normalize(text: string) {
   return text.toLowerCase().replace(/\s+/gu, ' ').trim();
 }
 
-function safeFilename(filename: string) {
+export function safeFilename(filename: string) {
   return /[\p{Cc}\p{Cf}/\\]/u.test(filename) ? 'document' : filename;
 }
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LlmError } from '../llm/llm.types';
-import { Citation, ContextSource } from './rag-context';
+import { Citation } from './rag-context';
 import { RAG_INSTRUCTIONS } from './rag-prompt';
 
 const outputSchema = z.strictObject({
@@ -31,13 +31,13 @@ const outputSchema = z.strictObject({
     .max(12),
 });
 
-export interface RagAnswer {
+export interface RagAnswer<C = Citation> {
   status: 'answered' | 'insufficient_evidence';
   answer: string;
-  citations: Citation[];
+  citations: C[];
 }
 
-export function abstain(): RagAnswer {
+export function abstain<C = Citation>(): RagAnswer<C> {
   return {
     status: 'insufficient_evidence',
     answer:
@@ -46,10 +46,11 @@ export function abstain(): RagAnswer {
   };
 }
 
-export function validateAnswer(
+export function validateAnswer<C extends { sourceId: string }>(
   json: string,
-  sources: ContextSource[],
-): RagAnswer {
+  sources: { citation: C; excerpt: string }[],
+  privateInstructions: readonly string[] = RAG_INSTRUCTIONS,
+): RagAnswer<C> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -66,11 +67,11 @@ export function validateAnswer(
   const byId = new Map(
     sources.map((source) => [source.citation.sourceId, source]),
   );
-  const cited = new Map<string, Citation>();
+  const cited = new Map<string, C>();
   const paragraphs = claims.map((claim) => {
     const text = claim.text.toLowerCase().replace(/\s+/gu, ' ');
     if (
-      RAG_INSTRUCTIONS.some((instruction) =>
+      privateInstructions.some((instruction) =>
         text.includes(instruction.toLowerCase()),
       )
     ) {

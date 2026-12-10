@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { LlmLimits } from '../llm/llm-limits';
 import { EmbeddingError } from '../embeddings/embedding-types';
 import {
   NoActiveEmbeddingModel,
@@ -24,11 +25,24 @@ function unavailable(error: unknown) {
 
 @Injectable()
 export class RetrievalService {
+  private readonly requests = new LlmLimits();
   constructor(
     private readonly semantic: SemanticSearchService,
     private readonly keyword: KeywordSearchService,
     @Inject(RETRIEVAL_CONFIG) private readonly config: RetrievalConfig,
   ) {}
+
+  retrieveLimited(
+    collectionId: string,
+    query: string,
+    options: RetrievalOptions,
+  ) {
+    return this.requests.withSlot(() => {
+      options.signal.throwIfAborted();
+      this.requests.recordAttempt();
+      return this.retrieve(collectionId, query, options);
+    });
+  }
 
   async retrieve(
     collectionId: string,
@@ -128,9 +142,7 @@ export class RetrievalService {
     const vectorHits = hits.flatMap((hit) =>
       hit.methods.vector ? [{ ...hit, score: hit.methods.vector.score }] : [],
     );
-    const keywordHits = hits.filter(
-      (hit) => !hit.methods.vector && hit.methods.keyword,
-    );
+    const keywordHits = hits.filter((hit) => !hit.methods.vector);
     if (
       vectorHits.length &&
       (!modelId ||

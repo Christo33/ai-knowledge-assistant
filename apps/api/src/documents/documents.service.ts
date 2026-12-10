@@ -28,7 +28,7 @@ const metadata = {
 export class DocumentsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async requireCollection(collectionId: string) {
+  async requireCollection(collectionId: string) {
     const collection = await this.prisma.knowledgeCollection.findUnique({
       where: { id: collectionId },
       select: { id: true },
@@ -83,6 +83,35 @@ export class DocumentsService {
     });
     if (!document) throw new NotFoundException('Document not found');
     return document;
+  }
+
+  async completedExcerpts(
+    collectionId: string,
+    id: string,
+    from: number,
+    limit: number,
+  ) {
+    const row = await this.prisma.db.document.findFirst({
+      where: { id, collectionId, job: { status: 'SUCCEEDED' } },
+      select: {
+        id: true,
+        filename: true,
+        format: true,
+        chunks: {
+          where: { position: { gte: from } },
+          orderBy: { position: 'asc' },
+          take: limit,
+          select: {
+            position: true,
+            start: true,
+            content: true,
+            contentHash: true,
+          },
+        },
+      },
+    });
+    if (!row) throw new NotFoundException('Completed document not found');
+    return row;
   }
 
   async retry(collectionId: string, id: string) {
