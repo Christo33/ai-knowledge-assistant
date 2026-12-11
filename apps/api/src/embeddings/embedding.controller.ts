@@ -1,3 +1,4 @@
+import { CollectionAccess, PlatformAccess } from '../auth/access.service';
 import {
   ArgumentsHost,
   Body,
@@ -112,6 +113,7 @@ export class EmbeddingModelsController {
   constructor(private readonly index: EmbeddingIndexService) {}
 
   @Post()
+  @PlatformAccess()
   @HttpCode(200)
   register(@Body() dto: RegisterModelDto) {
     return this.index.register(dto.provider, dto.name, dto.version);
@@ -130,11 +132,13 @@ export class CollectionEmbeddingsController {
   ) {}
 
   @Get('embedding-index')
+  @CollectionAccess()
   status(@Param('collectionId', ParseUUIDPipe) collectionId: string) {
     return this.index.status(collectionId);
   }
 
   @Post('embedding-index/reindex')
+  @CollectionAccess('documents')
   @HttpCode(202)
   reindex(
     @Param('collectionId', ParseUUIDPipe) collectionId: string,
@@ -144,30 +148,35 @@ export class CollectionEmbeddingsController {
   }
 
   @Post('embedding-index/activate')
+  @CollectionAccess('manage')
   @HttpCode(200)
   activate(@Param('collectionId', ParseUUIDPipe) collectionId: string) {
     return this.index.switchModel(collectionId, 'activate');
   }
 
   @Post('embedding-index/rollback')
+  @CollectionAccess('manage')
   @HttpCode(200)
   rollback(@Param('collectionId', ParseUUIDPipe) collectionId: string) {
     return this.index.switchModel(collectionId, 'rollback');
   }
 
   @Post('embedding-index/cancel')
+  @CollectionAccess('documents')
   @HttpCode(200)
   cancel(@Param('collectionId', ParseUUIDPipe) collectionId: string) {
     return this.index.cancelReplacement(collectionId);
   }
 
   @Post('embedding-index/cleanup')
+  @CollectionAccess('manage')
   @HttpCode(200)
   cleanup(@Param('collectionId', ParseUUIDPipe) collectionId: string) {
     return this.index.cleanup(collectionId);
   }
 
   @Patch('embedding-index')
+  @CollectionAccess('manage')
   configure(
     @Param('collectionId', ParseUUIDPipe) collectionId: string,
     @Body() dto: ThresholdDto,
@@ -176,6 +185,7 @@ export class CollectionEmbeddingsController {
   }
 
   @Post('semantic-search')
+  @CollectionAccess()
   @HttpCode(200)
   search(
     @Param('collectionId', ParseUUIDPipe) collectionId: string,

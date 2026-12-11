@@ -1,3 +1,4 @@
+import { CollectionAccess, recheckCollection } from '../auth/access.service';
 import {
   BadRequestException,
   CallHandler,
@@ -14,6 +15,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Req,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -48,6 +50,7 @@ export class DocumentsController {
   constructor(private readonly documents: DocumentsService) {}
 
   @Post()
+  @CollectionAccess('documents')
   @HttpCode(202)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -63,14 +66,17 @@ export class DocumentsController {
       limits: { files: 1, fields: 0, parts: 2, fileSize: MAX_FILE_BYTES + 1 },
     }),
   )
-  upload(
+  async upload(
+    @Req() request: object,
     @Param('collectionId', ParseUUIDPipe) collectionId: string,
     @UploadedFile() file?: Express.Multer.File,
   ) {
+    await recheckCollection(request, collectionId, 'documents');
     return this.documents.create(collectionId, file);
   }
 
   @Get()
+  @CollectionAccess()
   list(
     @Param('collectionId', ParseUUIDPipe) collectionId: string,
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number,
@@ -83,6 +89,7 @@ export class DocumentsController {
   }
 
   @Get(':documentId')
+  @CollectionAccess()
   get(
     @Param('collectionId', ParseUUIDPipe) collectionId: string,
     @Param('documentId', ParseUUIDPipe) documentId: string,
@@ -91,20 +98,26 @@ export class DocumentsController {
   }
 
   @Post(':documentId/retry')
+  @CollectionAccess('documents')
   @HttpCode(202)
-  retry(
+  async retry(
+    @Req() request: object,
     @Param('collectionId', ParseUUIDPipe) collectionId: string,
     @Param('documentId', ParseUUIDPipe) documentId: string,
   ) {
+    await recheckCollection(request, collectionId, 'documents');
     return this.documents.retry(collectionId, documentId);
   }
 
   @Delete(':documentId')
+  @CollectionAccess('documents')
   @HttpCode(204)
-  delete(
+  async delete(
+    @Req() request: object,
     @Param('collectionId', ParseUUIDPipe) collectionId: string,
     @Param('documentId', ParseUUIDPipe) documentId: string,
   ) {
+    await recheckCollection(request, collectionId, 'documents');
     return this.documents.delete(collectionId, documentId);
   }
 }

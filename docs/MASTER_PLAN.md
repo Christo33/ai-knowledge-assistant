@@ -69,3 +69,7 @@ PostgreSQL-backed conversation history and LangGraph checkpoints are live verifi
 ## P13 implementation and verification
 
 Verification-only PostgreSQL ticket creation and optimistic updates are live verified with an explicit Unix-socket principal and official LangGraph approval checkpoints. Rejection, expiry, revocation, argument binding, transactional rollback and both process-crash recovery windows passed in disposable PostgreSQL collections. Production write activation remains disabled. P14 user authentication and RBAC are still required. [P13 setup and verification](P13_SETUP.md)
+
+## P14 implementation and verification
+
+PostgreSQL authentication, rotating sessions, collection RBAC, user-owned memory, scoped read-only MCP and distinct proposer/approver identities are live verified locally. The legacy shared key is disabled by default, unresolved ownership remains quarantined and executable legacy approvals were invalidated by migration. Production writes remain disabled. External activation, email recovery, MFA, MCP OAuth and public HTTPS deployment verification remain open. [P14 setup and verification](P14_SETUP.md)

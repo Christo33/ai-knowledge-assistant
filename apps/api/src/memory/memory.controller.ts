@@ -1,3 +1,4 @@
+import { CollectionAccess, UserAccess } from '../auth/access.service';
 import {
   BadRequestException,
   Body,
@@ -69,6 +70,7 @@ export class MemoryController {
   constructor(private readonly memory: MemoryService) {}
 
   @Post('sessions')
+  @CollectionAccess('read', 'body')
   createSession(
     @Req() request: Request,
     @Body() body: unknown,
@@ -82,6 +84,7 @@ export class MemoryController {
   }
 
   @Delete('sessions/current')
+  @UserAccess()
   @HttpCode(204)
   async revoke(
     @Req() request: Request,
@@ -91,6 +94,7 @@ export class MemoryController {
   }
 
   @Post('conversations')
+  @UserAccess()
   async createConversation(
     @Req() request: Request,
     @Headers(sessionHeader) credential?: string,
@@ -101,6 +105,7 @@ export class MemoryController {
   }
 
   @Get('conversations')
+  @UserAccess()
   async conversations(
     @Req() request: Request,
     @Query('offset') page: unknown,
@@ -113,6 +118,7 @@ export class MemoryController {
   }
 
   @Get('conversations/:id/messages')
+  @UserAccess()
   async history(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -129,6 +135,7 @@ export class MemoryController {
   }
 
   @Delete('conversations/:id')
+  @UserAccess()
   @HttpCode(204)
   async remove(
     @Req() request: Request,
@@ -142,6 +149,7 @@ export class MemoryController {
   }
 
   @Post('conversations/:id/executions')
+  @UserAccess()
   @HttpCode(200)
   async start(
     @Req() request: Request,
@@ -166,6 +174,7 @@ export class MemoryController {
   }
 
   @Get('conversations/:id/executions/:execution')
+  @UserAccess()
   async status(
     @Req() request: Request,
     @Param('id', ParseUUIDPipe) id: string,
@@ -180,6 +189,7 @@ export class MemoryController {
   }
 
   @Post('conversations/:id/executions/:execution/resume')
+  @UserAccess()
   @HttpCode(200)
   async resume(
     @Req() request: Request,

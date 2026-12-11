@@ -9,7 +9,10 @@ import { chmod, lstat, readFile, realpath, unlink } from 'node:fs/promises';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { z } from 'zod';
-import { authenticateCollectionRequest } from '../collections/collections-api-key.guard';
+import {
+  authenticateCollectionRequest,
+  legacyVerificationEnabled,
+} from '../collections/collections-api-key.guard';
 import { ApprovalService, localPrincipals } from './approval.service';
 
 const hex = /^[0-9a-f]{64}$/;
@@ -65,6 +68,7 @@ export class LocalApprovalTransport implements OnModuleInit, OnModuleDestroy {
     if (process.env.P13_LOCAL_WRITES_ENABLED !== 'true') return;
     if (
       process.env.MEMORY_ENABLED !== 'true' ||
+      !legacyVerificationEnabled() ||
       process.env.NODE_ENV !== 'verification' ||
       process.env.LANGCHAIN_TRACING ||
       typeof process.getuid !== 'function'

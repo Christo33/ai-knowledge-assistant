@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AgentModule } from './agent/agent.module';
 import { ApprovalModule } from './approvals/approval.module';
+import { AuthModule } from './auth/auth.module';
 import { CollectionsApiKeyGuard } from './collections/collections-api-key.guard';
 import { CollectionsController } from './collections/collections.controller';
 import { DocumentJobs } from './documents/document-jobs';
@@ -29,6 +30,7 @@ import { WorkflowModule } from './workflows/workflow.module';
     WorkflowModule,
     MemoryModule,
     ApprovalModule,
+    AuthModule,
   ],
   controllers: [HealthController, CollectionsController, DocumentsController],
   providers: [

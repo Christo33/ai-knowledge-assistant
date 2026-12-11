@@ -1,3 +1,4 @@
+import { CollectionAccess } from '../auth/access.service';
 import {
   Body,
   Controller,
@@ -68,6 +69,7 @@ export class RetrievalController {
   constructor(private readonly retrieval: RetrievalService) {}
 
   @Post('search')
+  @CollectionAccess('read', 'body')
   @HttpCode(200)
   @ApiOperation({
     summary:

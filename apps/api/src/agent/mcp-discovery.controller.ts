@@ -1,3 +1,4 @@
+import { CollectionAccess } from '../auth/access.service';
 import {
   Body,
   Controller,
@@ -46,6 +47,7 @@ export class McpDiscoveryController {
   ) {}
 
   @Post('tools')
+  @CollectionAccess('read', 'body')
   @HttpCode(200)
   async tools(
     @Body() dto: DiscoveryDto,

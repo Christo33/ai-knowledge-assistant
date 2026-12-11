@@ -152,6 +152,9 @@ async function boot(t, options = {}) {
         DATABASE_URL: process.env.P09_TEST_DATABASE_URL,
         MCP_COLLECTION_ID: collectionId,
         MCP_STDIO_ENABLED: 'true',
+        NODE_ENV: process.env.NODE_ENV,
+        AUTH_LEGACY_LOCAL_VERIFICATION:
+          process.env.AUTH_LEGACY_LOCAL_VERIFICATION,
         MCP_TOOL_TIMEOUT_MS: process.env.MCP_TOOL_TIMEOUT_MS,
       },
       stderr: 'pipe',

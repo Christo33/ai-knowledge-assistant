@@ -1,3 +1,5 @@
+import { AccessService, actorOf } from '../auth/access.service';
+import { AuthService, Identity } from '../auth/auth.service';
 import {
   BadRequestException,
   ConflictException,
@@ -51,6 +53,7 @@ interface Scope {
   conversationId: string;
   request: object;
   token: string;
+  actor?: Identity;
 }
 
 type Decision = 'approve' | 'reject' | 'revoke';
@@ -89,9 +92,11 @@ function response(row: TicketApproval) {
         ? 'preparing'
         : row.status === 'pending'
           ? 'waiting_for_approval'
-          : row.status === 'executed'
-            ? 'reconciliation_required'
-            : 'ready_to_resume',
+          : row.proposerUserId
+            ? 'decision_recorded_execution_disabled'
+            : row.status === 'executed'
+              ? 'reconciliation_required'
+              : 'ready_to_resume',
     expiresAt: row.expiresAt,
     createdAt: row.createdAt,
     receipt: row.receipt,
@@ -113,6 +118,8 @@ export class ApprovalService implements OnModuleDestroy {
     private readonly memory: MemoryService,
     private readonly checkpoints: CheckpointStore,
     private readonly workflows: WorkflowService,
+    private readonly access: AccessService,
+    private readonly auth: AuthService,
   ) {
     this.graph = this.compile();
   }
@@ -129,17 +136,38 @@ export class ApprovalService implements OnModuleDestroy {
     request: object,
     token: string,
     conversationId: string,
+    authenticated = false,
   ): Promise<Scope> {
+    const actor = authenticated ? actorOf(request) : undefined;
     const principal = localPrincipals.get(request);
-    if (!principal || this.closing) throw new UnauthorizedException();
+    if ((!actor && !principal) || this.closing)
+      throw new UnauthorizedException();
     const session = await this.memory.session(request, token);
-    if (
+    if (actor) {
+      if (session.userId !== actor.id) throw new UnauthorizedException();
+      await this.access.collection(actor, session.collectionId, 'propose');
+    } else if (
+      !principal ||
+      session.userId ||
       session.collectionId !== principal.collectionId ||
       session.tokenHash !== principal.sessionHash
     )
       throw new UnauthorizedException();
     await this.memory.requireConversation(session, conversationId);
-    return { principal, session, conversationId, request, token };
+    return {
+      principal: actor
+        ? {
+            id: actor.id,
+            collectionId: session.collectionId,
+            sessionHash: session.tokenHash,
+          }
+        : principal!,
+      session,
+      conversationId,
+      request,
+      token,
+      actor,
+    };
   }
 
   private owner(scope: Scope) {
@@ -148,6 +176,7 @@ export class ApprovalService implements OnModuleDestroy {
       collectionId: scope.session.collectionId,
       sessionId: scope.session.id,
       principalId: scope.principal.id,
+      proposerUserId: scope.actor?.id ?? null,
     };
   }
 
@@ -220,6 +249,7 @@ export class ApprovalService implements OnModuleDestroy {
     token: string,
     conversationId: string,
     body: unknown,
+    authenticated = false,
   ) {
     const parsed = submission.safeParse(body);
     if (!parsed.success)
@@ -228,9 +258,14 @@ export class ApprovalService implements OnModuleDestroy {
     const argumentsHash = binding(input);
     if (Buffer.byteLength(JSON.stringify(input)) > 7600)
       throw new BadRequestException({ code: 'proposal_too_large' });
-    await this.scope(request, token, conversationId);
+    await this.scope(request, token, conversationId, authenticated);
     return this.memory.withConversationLock(conversationId, async () => {
-      const scope = await this.scope(request, token, conversationId);
+      const scope = await this.scope(
+        request,
+        token,
+        conversationId,
+        authenticated,
+      );
       const existing = await this.db.ticketApproval.findFirst({
         where: { ...this.owner(scope), idempotencyKey },
       });
@@ -244,6 +279,15 @@ export class ApprovalService implements OnModuleDestroy {
       const row = await this.db.$transaction(
         async (tx) => {
           await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(130062)`;
+          if (scope.actor) {
+            await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(140068)`;
+            await this.access.collection(
+              scope.actor,
+              scope.session.collectionId,
+              'propose',
+              tx,
+            );
+          }
           const now = new Date();
           if (
             (await tx.ticketApproval.count()) >= 128 ||
@@ -281,6 +325,7 @@ export class ApprovalService implements OnModuleDestroy {
           const created = await tx.ticketApproval.create({
             data: {
               ...this.owner(scope),
+              proposerAuthSessionId: scope.actor?.sessionId,
               idempotencyKey,
               threadId: randomUUID(),
               executionId: randomUUID(),
@@ -353,6 +398,90 @@ export class ApprovalService implements OnModuleDestroy {
         throw conflict('approval_required');
       if (row.graphDone) return response(row);
       return this.runGraph(scope, row, true);
+    });
+  }
+
+  async reviewList(actor: Identity, collectionId: string, offset: number) {
+    await this.access.collection(actor, collectionId, 'approve');
+    const rows = await this.db.ticketApproval.findMany({
+      where: {
+        collectionId,
+        waiting: true,
+        proposerUserId: { not: null },
+        conversation: { deleting: false },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: offset,
+      take: 20,
+    });
+    return rows.map((row) => ({
+      ...response(this.visibleStatus(row)),
+      proposerUserId: row.proposerUserId,
+      decidedByUserId: row.decidedByUserId,
+    }));
+  }
+
+  async review(
+    actor: Identity,
+    collectionId: string,
+    id: string,
+    decision: Decision,
+  ) {
+    await this.access.collection(actor, collectionId, 'approve');
+    const found = await this.db.ticketApproval.findFirst({
+      where: { id, collectionId, proposerUserId: { not: null }, waiting: true },
+      select: { conversationId: true },
+    });
+    if (!found) throw new NotFoundException();
+    return this.memory.withConversationLock(found.conversationId, async () => {
+      return this.db.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(140068)`;
+          await this.access.collection(actor, collectionId, 'approve', tx);
+          const row = await tx.ticketApproval.findFirst({
+            where: {
+              id,
+              collectionId,
+              waiting: true,
+              proposerUserId: { not: null },
+              conversation: { deleting: false, expiresAt: { gt: new Date() } },
+            },
+          });
+          if (!row || !row.proposerUserId || !row.proposerAuthSessionId)
+            throw new NotFoundException();
+          if (row.proposerUserId === actor.id)
+            throw new ConflictException({ code: 'separate_approver_required' });
+          const intended = decisions[decision];
+          if (row.status === intended && row.decidedByUserId === actor.id)
+            return response(row);
+          if (
+            row.expiresAt <= new Date() ||
+            (row.status !== 'pending' &&
+              !(row.status === 'approved' && decision === 'revoke'))
+          )
+            throw conflict('approval_transition_denied');
+          if (decision === 'approve') {
+            const owner = await this.auth.current(
+              row.proposerUserId,
+              row.proposerAuthSessionId,
+              tx,
+            );
+            await this.access.collection(owner, collectionId, 'propose', tx);
+          }
+          const saved = await tx.ticketApproval.update({
+            where: { id },
+            data: { status: intended, decidedByUserId: actor.id },
+          });
+          await tx.ticketApprovalAudit.create({
+            data: {
+              ...audit(row, intended, 'authenticated_review_no_execution'),
+              principalId: actor.id,
+            },
+          });
+          return response(saved);
+        },
+        { timeout: 5000 },
+      );
     });
   }
 
@@ -497,6 +626,7 @@ export class ApprovalService implements OnModuleDestroy {
   }
 
   private async execute(scope: Scope, id: string) {
+    if (scope.actor) throw new UnauthorizedException();
     await this.scope(scope.request, scope.token, scope.conversationId);
     return this.db.$transaction(
       async (tx) => {

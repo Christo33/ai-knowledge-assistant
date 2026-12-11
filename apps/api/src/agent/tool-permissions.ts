@@ -1,5 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { isCollectionApiAuthenticated } from '../collections/collections-api-key.guard';
+import { identities } from '../auth/auth.service';
+import { recheckCollection } from '../auth/access.service';
 import { DocumentsService } from '../documents/documents.service';
 
 export type ToolPermission =
@@ -11,6 +13,7 @@ export type ToolPermission =
 export interface ToolPrincipal {
   collectionId: string;
   permissions: ReadonlySet<ToolPermission>;
+  recheck?: () => Promise<void>;
   researchQuery?: string;
   remoteTool?: { name: string; arguments: Record<string, unknown> };
 }
@@ -33,9 +36,14 @@ export class ToolPermissions {
     collectionId: string,
     signal: AbortSignal,
   ): Promise<ToolPrincipal> {
-    if (!isCollectionApiAuthenticated(request))
+    if (!isCollectionApiAuthenticated(request) && !identities.has(request))
       throw new UnauthorizedException();
-    return this.trustedCollection(collectionId, signal);
+    await recheckCollection(request, collectionId);
+    const principal = await this.trustedCollection(collectionId, signal);
+    return {
+      ...principal,
+      recheck: () => recheckCollection(request, collectionId),
+    };
   }
 
   async trustedCollection(

@@ -304,6 +304,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
     const execution = this.context.getStore();
     if (!execution || execution.principal.collectionId !== state.collectionId)
       throw new ToolFailure('permission_denied');
+    await execution.principal.recheck?.();
     execution.charge('nodes');
     await execution.reserve?.('nodes');
     return execution;

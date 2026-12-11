@@ -14,7 +14,9 @@ import {
 import {
   COLLECTIONS_API_KEY_HEADER,
   isValidCollectionApiKey,
+  legacyVerificationEnabled,
 } from '../collections/collections-api-key.guard';
+import { AccessService } from '../auth/access.service';
 import { MCP_REQUEST_BYTES, readMcpScope } from './mcp.config';
 import { McpGateway } from './mcp-gateway';
 import { McpModule } from './mcp.module';
@@ -27,7 +29,10 @@ export class McpHttpServer implements OnApplicationBootstrap, OnModuleDestroy {
   private minuteRequests = 0;
   private server?: Server;
 
-  constructor(private readonly gateway: McpGateway) {}
+  constructor(
+    private readonly gateway: McpGateway,
+    private readonly access: AccessService,
+  ) {}
 
   async onApplicationBootstrap() {
     if (process.env.MCP_HTTP_ENABLED !== 'true') return;
@@ -90,8 +95,17 @@ export class McpHttpServer implements OnApplicationBootstrap, OnModuleDestroy {
     ) {
       return this.reply(res, 403);
     }
-    if (!isValidCollectionApiKey(req.headers[COLLECTIONS_API_KEY_HEADER]))
+    const credential = req.headers[COLLECTIONS_API_KEY_HEADER];
+    const authenticate = async () => {
+      if (legacyVerificationEnabled() && isValidCollectionApiKey(credential))
+        return;
+      await this.access.mcp(credential, scope.collectionId);
+    };
+    try {
+      await authenticate();
+    } catch {
       return this.reply(res, 401);
+    }
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST');
       return this.reply(res, 405);
@@ -122,7 +136,11 @@ export class McpHttpServer implements OnApplicationBootstrap, OnModuleDestroy {
         signal,
       );
       if (res.destroyed) return;
-      sdk = this.gateway.server(principal, signal, scope.toolTimeoutMs);
+      sdk = this.gateway.server(
+        { ...principal, recheck: authenticate },
+        signal,
+        scope.toolTimeoutMs,
+      );
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

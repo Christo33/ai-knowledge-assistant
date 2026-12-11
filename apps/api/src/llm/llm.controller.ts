@@ -1,3 +1,4 @@
+import { UserAccess } from '../auth/access.service';
 import {
   Body,
   Controller,
@@ -48,6 +49,7 @@ export class LlmController {
   constructor(private readonly llm: LlmService) {}
 
   @Post('generate')
+  @UserAccess()
   @HttpCode(200)
   @ApiOperation({
     summary: 'Generate a general answer using a configured provider',

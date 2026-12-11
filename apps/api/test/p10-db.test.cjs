@@ -147,7 +147,13 @@ test('P10 uses actual P09 HTTP and stdio, checks authorization, and never forwar
       transport: 'stdio',
       command: process.execPath,
       args: [path.resolve(__dirname, '../dist/mcp/stdio.js')],
-      env: ['DATABASE_URL', 'MCP_COLLECTION_ID', 'MCP_STDIO_ENABLED'],
+      env: [
+        'DATABASE_URL',
+        'MCP_COLLECTION_ID',
+        'MCP_STDIO_ENABLED',
+        'NODE_ENV',
+        'AUTH_LEGACY_LOCAL_VERIFICATION',
+      ],
       tools: [allow[0]],
     },
   ]);

@@ -1,3 +1,4 @@
+import { CollectionAccess } from '../auth/access.service';
 import {
   BadRequestException,
   Body,
@@ -25,6 +26,7 @@ export class WorkflowController {
   constructor(private readonly workflows: WorkflowService) {}
 
   @Post('run')
+  @CollectionAccess('read', 'body')
   @HttpCode(200)
   @ApiOperation({
     summary: 'Run a bounded read-only workflow in an authorized collection',

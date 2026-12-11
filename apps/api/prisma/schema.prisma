@@ -20,6 +20,8 @@ model KnowledgeCollection {
 
   supportTickets SupportTicket[]
   memorySessions MemorySession[]
+  memberships CollectionMembership[]
+  mcpCredentials McpCredential[]
 
   @@map("knowledge_collections")
 }
@@ -205,6 +207,8 @@ model SupportTicket {
 model MemorySession {
   id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   collectionId String @db.Uuid
+  userId String? @db.Uuid
+  user AuthUser? @relation(fields: [userId], references: [id], onDelete: Restrict)
   tokenHash    String @unique @db.Char(64)
   keyHash      String @db.Char(64)
   expiresAt    DateTime
@@ -287,6 +291,12 @@ model TicketApproval {
   collectionId   String @db.Uuid
   sessionId      String @db.Uuid
   principalId    String @db.Uuid
+  proposerUserId String? @db.Uuid
+  proposerAuthSessionId String? @db.Uuid
+  decidedByUserId String? @db.Uuid
+  proposer AuthUser? @relation("ApprovalProposer", fields: [proposerUserId], references: [id], onDelete: Restrict, map: "ticket_approvals_proposer_fkey")
+  proposerAuthSession AuthSession? @relation(fields: [proposerAuthSessionId], references: [id], onDelete: Restrict, map: "ticket_approvals_proposer_session_fkey")
+  decider AuthUser? @relation("ApprovalDecider", fields: [decidedByUserId], references: [id], onDelete: Restrict, map: "ticket_approvals_decider_fkey")
   conversationId String @db.Uuid
   conversation   Conversation @relation(fields: [conversationId, sessionId, collectionId], references: [id, sessionId, collectionId], onDelete: Cascade)
   tool           String @db.VarChar(24)
@@ -308,6 +318,7 @@ model TicketApproval {
   @@unique([conversationId, idempotencyKey])
   @@index([sessionId, principalId, createdAt, id])
   @@index([status, expiresAt])
+  @@index([proposerUserId, collectionId], map: "ticket_approvals_proposer_user_idx")
   @@map("ticket_approvals")
 }
 
@@ -326,4 +337,84 @@ model TicketApprovalAudit {
   @@index([createdAt])
   @@index([approvalId, id])
   @@map("ticket_approval_audit")
+}
+
+model AuthUser {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email String @unique @db.VarChar(254)
+  passwordHash String @db.VarChar(255)
+  platformAdmin Boolean @default(false)
+  disabledAt DateTime?
+  passwordChangedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sessions AuthSession[]
+  memberships CollectionMembership[]
+  memorySessions MemorySession[]
+  proposedApprovals TicketApproval[] @relation("ApprovalProposer")
+  reviewedApprovals TicketApproval[] @relation("ApprovalDecider")
+  @@map("auth_users")
+}
+
+model AuthSession {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId String @db.Uuid
+  user AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  inactiveAt DateTime
+  expiresAt DateTime
+  revokedAt DateTime?
+  tokens RefreshCredential[]
+  @@index([userId, revokedAt, expiresAt])
+  proposedApprovals TicketApproval[]
+  @@map("auth_sessions")
+}
+
+model RefreshCredential {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId String @db.Uuid
+  session AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  digest String @unique @db.Char(64)
+  parentId String? @unique @db.Uuid
+  parent RefreshCredential? @relation("rotation", fields: [parentId], references: [id], onDelete: Restrict)
+  successor RefreshCredential? @relation("rotation")
+  expiresAt DateTime
+  consumedAt DateTime?
+  revokedAt DateTime?
+  @@index([sessionId])
+  @@map("auth_refresh_credentials")
+}
+
+model CollectionMembership {
+  collectionId String @db.Uuid
+  userId String @db.Uuid
+  role String @db.VarChar(16)
+  user AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection KnowledgeCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  @@id([collectionId, userId])
+  @@index([userId, collectionId])
+  @@map("auth_collection_memberships")
+}
+
+model AuthEvent {
+  id BigInt @id @default(autoincrement())
+  actorId String? @db.Uuid
+  targetId String? @db.Uuid
+  sessionId String? @db.Uuid
+  collectionId String? @db.Uuid
+  event String @db.VarChar(40)
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@map("auth_events")
+}
+
+model McpCredential {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collectionId String @db.Uuid
+  collection KnowledgeCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  digest String @unique @db.Char(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  @@index([collectionId, expiresAt])
+  @@map("auth_mcp_credentials")
 }

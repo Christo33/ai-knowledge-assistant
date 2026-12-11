@@ -1,4 +1,9 @@
 import {
+  CollectionAccess,
+  PlatformAccess,
+  UserAccess,
+} from '../auth/access.service';
+import {
   BadRequestException,
   Body,
   ConflictException,
@@ -10,6 +15,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -23,6 +29,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { identities } from '../auth/auth.service';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import {
@@ -38,7 +45,7 @@ import {
 
 @ApiTags('collections')
 @ApiSecurity(COLLECTIONS_AUTH_SCHEME)
-@ApiUnauthorizedResponse({ description: 'Missing or invalid API key' })
+@ApiUnauthorizedResponse({ description: 'Missing or invalid authentication' })
 @ApiBadRequestResponse({ description: 'Invalid input' })
 @UseGuards(CollectionsApiKeyGuard)
 @Controller('collections')
@@ -46,9 +53,14 @@ export class CollectionsController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
+  @UserAccess()
   @ApiOkResponse({ type: [CollectionResponse] })
-  list(@Query() { limit, offset }: ListCollectionsDto) {
+  list(@Query() { limit, offset }: ListCollectionsDto, @Req() request: object) {
+    const actor = identities.get(request);
     return this.prisma.knowledgeCollection.findMany({
+      where: actor
+        ? { memberships: { some: { userId: actor.id } } }
+        : undefined,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       skip: offset,
@@ -56,6 +68,7 @@ export class CollectionsController {
   }
 
   @Get(':id')
+  @CollectionAccess('read', 'params', 'id')
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
   @ApiOkResponse({ type: CollectionResponse })
   @ApiNotFoundResponse({ description: 'Collection not found' })
@@ -68,6 +81,7 @@ export class CollectionsController {
   }
 
   @Post()
+  @PlatformAccess()
   @ApiCreatedResponse({ type: CollectionResponse })
   @ApiConflictResponse({ description: 'Collection name already exists' })
   async create(@Body() dto: CreateCollectionDto) {
@@ -79,6 +93,7 @@ export class CollectionsController {
   }
 
   @Patch(':id')
+  @CollectionAccess('manage', 'params', 'id')
   @ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } })
   @ApiOkResponse({ type: CollectionResponse })
   @ApiNotFoundResponse({ description: 'Collection not found' })

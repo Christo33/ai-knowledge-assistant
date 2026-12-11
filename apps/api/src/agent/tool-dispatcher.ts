@@ -46,6 +46,10 @@ export class ToolDispatcher {
       evidence: [],
     });
     signal.throwIfAborted();
+    if (principal.recheck) {
+      await principal.recheck();
+      signal.throwIfAborted();
+    }
     if (!tool) return failure('unknown_tool');
     if (!this.permissions.permits(principal, tool))
       return failure('permission_denied');

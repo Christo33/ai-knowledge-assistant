@@ -1,3 +1,4 @@
+import { CollectionAccess } from '../auth/access.service';
 import {
   Body,
   Controller,
@@ -72,6 +73,7 @@ export class AgentController {
   constructor(private readonly agent: AgentService) {}
 
   @Post('run')
+  @CollectionAccess('read', 'body')
   @HttpCode(200)
   @ApiOperation({
     summary: 'Answer with bounded, collection-scoped read-only tools',

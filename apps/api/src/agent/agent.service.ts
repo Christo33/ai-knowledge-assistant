@@ -162,6 +162,7 @@ export class AgentService {
     };
 
     for (let round = 1; round <= this.limits.rounds; round++) {
+      await principal.recheck?.();
       await verify();
       const allowCalls =
         round < this.limits.rounds && calls < this.limits.calls;
@@ -186,6 +187,7 @@ export class AgentService {
           externalInstructions,
           externalInstructions !== instructions,
         );
+        await principal.recheck?.();
         await verify();
         return {
           ...answer,

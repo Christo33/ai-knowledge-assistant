@@ -11,6 +11,8 @@ import {
 import { Prisma, MemoryExecution, MemorySession } from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isCollectionApiAuthenticated } from '../collections/collections-api-key.guard';
+import { identities } from '../auth/auth.service';
+import { recheckCollection } from '../auth/access.service';
 import { PrismaService } from '../prisma.service';
 import { safeFilename } from '../rag/rag-context';
 import {
@@ -143,23 +145,32 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   async session(request: object, token: string | undefined) {
-    const keyHash = this.key(request);
+    const actor = identities.get(request);
+    if (actor && process.env.MEMORY_ENABLED !== 'true')
+      throw new ServiceUnavailableException({ code: 'memory_not_activated' });
+    const keyHash = actor ? digest(actor.id) : this.key(request);
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token))
       throw new UnauthorizedException();
     const session = await this.db.memorySession.findFirst({
       where: {
         tokenHash: digest(token),
+        userId: actor?.id ?? null,
         keyHash,
         revokedAt: null,
         expiresAt: { gt: new Date() },
       },
     });
     if (!session) throw new UnauthorizedException();
+    await recheckCollection(request, session.collectionId);
     return session;
   }
 
   async createSession(request: object, collectionId: string) {
-    const keyHash = this.key(request);
+    const actor = identities.get(request);
+    if (actor && process.env.MEMORY_ENABLED !== 'true')
+      throw new ServiceUnavailableException({ code: 'memory_not_activated' });
+    await recheckCollection(request, collectionId);
+    const keyHash = actor ? digest(actor.id) : this.key(request);
     if (
       !(await this.db.knowledgeCollection.findUnique({
         where: { id: collectionId },
@@ -175,6 +186,7 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
       return tx.memorySession.create({
         data: {
           collectionId,
+          userId: actor?.id ?? null,
           keyHash,
           tokenHash: digest(token),
           expiresAt: dateAfter(day),
@@ -484,6 +496,7 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
       limits: Prisma.MemoryExecutionWhereInput = {},
     ) => {
       signal.throwIfAborted();
+      await recheckCollection(request, session.collectionId);
       const updated = await this.db.memoryExecution.updateMany({
         where: {
           ...where,
@@ -561,6 +574,7 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
           errors: ['stale_context'],
         };
       }
+      await recheckCollection(request, session.collectionId);
       if (!result.status) throw quota('workflow_status_missing');
       const receipt = this.receipt(result);
       await this.finalize(execution, result.status, receipt, fence);

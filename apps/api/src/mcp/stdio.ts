@@ -3,13 +3,20 @@ import { NestFactory } from '@nestjs/core';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { MCP_REQUEST_BYTES, readMcpScope } from './mcp.config';
 import { McpGateway } from './mcp-gateway';
+import { AuthModule } from '../auth/auth.module';
+import { AccessService } from '../auth/access.service';
+import { legacyVerificationEnabled } from '../collections/collections-api-key.guard';
+import { Module } from '@nestjs/common';
 import { McpModule } from './mcp.module';
+
+@Module({ imports: [McpModule, AuthModule] })
+class StdioModule {}
 
 async function bootstrap() {
   if (process.env.MCP_STDIO_ENABLED !== 'true')
     throw new Error('stdio is disabled');
   const scope = readMcpScope(process.env);
-  const app = await NestFactory.createApplicationContext(McpModule, {
+  const app = await NestFactory.createApplicationContext(StdioModule, {
     logger: false,
     abortOnError: false,
   });
@@ -33,8 +40,19 @@ async function bootstrap() {
     });
   };
   try {
+    const authenticate = async () => {
+      if (!legacyVerificationEnabled())
+        await app
+          .get(AccessService)
+          .mcp(process.env.MCP_SERVICE_TOKEN, scope.collectionId);
+    };
+    await authenticate();
     const principal = await gateway.principal(scope.collectionId, stop.signal);
-    server = gateway.server(principal, stop.signal, scope.toolTimeoutMs);
+    server = gateway.server(
+      { ...principal, recheck: authenticate },
+      stop.signal,
+      scope.toolTimeoutMs,
+    );
     server.onclose = close;
     process.once('SIGINT', close);
     process.once('SIGTERM', close);

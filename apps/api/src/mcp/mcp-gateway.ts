@@ -43,21 +43,24 @@ export class McpGateway {
     );
     // Transport and handler failures are surfaced as sanitized protocol results.
     server.onerror = () => undefined;
-    server.setRequestHandler(ListToolsRequestSchema, () => ({
-      tools: this.registry
-        .available(principal)
-        .map(({ definition, outputSchema }): Tool => ({
-          name: definition.name,
-          description: definition.description,
-          inputSchema: definition.parameters as Tool['inputSchema'],
-          outputSchema: outputSchema as Tool['outputSchema'],
-          annotations: {
-            readOnlyHint: true,
-            destructiveHint: false,
-            idempotentHint: true,
-          },
-        })),
-    }));
+    server.setRequestHandler(ListToolsRequestSchema, async () => {
+      await principal.recheck?.();
+      return {
+        tools: this.registry
+          .available(principal)
+          .map(({ definition, outputSchema }): Tool => ({
+            name: definition.name,
+            description: definition.description,
+            inputSchema: definition.parameters as Tool['inputSchema'],
+            outputSchema: outputSchema as Tool['outputSchema'],
+            annotations: {
+              readOnlyHint: true,
+              destructiveHint: false,
+              idempotentHint: true,
+            },
+          })),
+      };
+    });
     server.setRequestHandler(CallToolRequestSchema, (request, extra) =>
       this.execute(
         principal,
