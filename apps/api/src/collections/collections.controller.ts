@@ -1,5 +1,6 @@
 import {
   CollectionAccess,
+  evaluationProfile,
   PlatformAccess,
   UserAccess,
 } from '../auth/access.service';
@@ -58,9 +59,10 @@ export class CollectionsController {
   list(@Query() { limit, offset }: ListCollectionsDto, @Req() request: object) {
     const actor = identities.get(request);
     return this.prisma.knowledgeCollection.findMany({
-      where: actor
-        ? { memberships: { some: { userId: actor.id } } }
-        : undefined,
+      where: {
+        evaluationOnly: evaluationProfile() ? undefined : false,
+        memberships: actor ? { some: { userId: actor.id } } : undefined,
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       skip: offset,
@@ -73,8 +75,8 @@ export class CollectionsController {
   @ApiOkResponse({ type: CollectionResponse })
   @ApiNotFoundResponse({ description: 'Collection not found' })
   async get(@Param('id', ParseUUIDPipe) id: string) {
-    const collection = await this.prisma.knowledgeCollection.findUnique({
-      where: { id },
+    const collection = await this.prisma.knowledgeCollection.findFirst({
+      where: { id, evaluationOnly: evaluationProfile() ? undefined : false },
     });
     if (!collection) throw new NotFoundException('Collection not found');
     return collection;

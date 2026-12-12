@@ -1,3 +1,4 @@
+import { EvaluationModule } from './evaluation/evaluation.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { SecurityModule } from './security/security.module';
 import { SecurityInterceptor } from './security/security.interceptor';
@@ -24,6 +25,7 @@ import { WorkflowModule } from './workflows/workflow.module';
 @Module({
   imports: [
     SecurityModule,
+    EvaluationModule,
     PrismaModule,
     LlmModule,
     EmbeddingModule,

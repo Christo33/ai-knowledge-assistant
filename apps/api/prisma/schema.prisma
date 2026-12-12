@@ -9,6 +9,8 @@ datasource db {
 }
 
 model KnowledgeCollection {
+  evaluationOnly Boolean @default(false)
+  evaluationDatasets EvaluationDataset[]
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name        String   @unique @db.VarChar(100)
   description String?  @db.VarChar(1000)
@@ -465,4 +467,67 @@ model SecurityAudit {
   createdAt DateTime @default(now())
   @@index([createdAt])
   @@map("security_audit")
+}
+
+model EvaluationDataset {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collectionId String @db.Uuid
+  collection KnowledgeCollection @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  name String @db.VarChar(100)
+  createdBy String @db.Uuid
+  versions EvaluationVersion[]
+  @@unique([collectionId, name])
+  @@map("evaluation_datasets")
+}
+
+model EvaluationVersion {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  datasetId String @db.Uuid
+  dataset EvaluationDataset @relation(fields: [datasetId], references: [id], onDelete: Restrict)
+  version Int
+  schemaVersion Int
+  digest String @db.Char(64)
+  manifest Json
+  cases Json
+  createdAt DateTime @default(now())
+  runs EvaluationRun[]
+  @@unique([datasetId, version])
+  @@map("evaluation_versions")
+}
+
+model EvaluationRun {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  versionId String @db.Uuid
+  version EvaluationVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  actorId String @db.Uuid
+  commit String @db.Char(40)
+  mode String @db.VarChar(20)
+  split String @db.VarChar(12)
+  config Json
+  status String @db.VarChar(16)
+  cursor Int @default(0)
+  total Int
+  recoveries Int @default(0)
+  fence String? @db.Uuid
+  leaseUntil DateTime?
+  retryAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  finishedAt DateTime?
+  outcomes EvaluationOutcome[]
+  @@index([actorId, createdAt])
+  @@index([status, updatedAt])
+  @@map("evaluation_runs")
+}
+
+model EvaluationOutcome {
+  runId String @db.Uuid
+  run EvaluationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  position Int
+  caseId String @db.VarChar(64)
+  status String @db.VarChar(10)
+  latencyMs Int?
+  detail Json
+  @@id([runId, position])
+  @@map("evaluation_outcomes")
 }

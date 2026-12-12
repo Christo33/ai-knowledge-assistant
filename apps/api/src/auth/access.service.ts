@@ -12,6 +12,13 @@ import { PrismaService } from '../prisma.service';
 import { AuthService, Identity, identities } from './auth.service';
 import { digest, opaque, validOpaque } from './credentials';
 
+export function evaluationProfile() {
+  return (
+    process.env.NODE_ENV === 'evaluation' &&
+    process.env.EVALUATION_ENABLED === 'true'
+  );
+}
+
 export const roles = z.enum(['viewer', 'editor', 'approver', 'admin']);
 type Role = z.infer<typeof roles>;
 type Permission = 'read' | 'documents' | 'manage' | 'propose' | 'approve';
@@ -105,8 +112,11 @@ export class AccessService {
   ) {
     await this.auth.current(actor.id, actor.sessionId, db);
     const row = await db.collectionMembership.findUnique({
+      include: { collection: { select: { evaluationOnly: true } } },
       where: { collectionId_userId: { collectionId, userId: actor.id } },
     });
+    if (row?.collection.evaluationOnly && !evaluationProfile())
+      throw new NotFoundException();
     const role = roles.safeParse(row?.role);
     if (!role.success || !grants[role.data].includes(permission))
       throw new NotFoundException();
@@ -247,6 +257,9 @@ export class AccessService {
       !(await this.db.mcpCredential.findFirst({
         where: {
           digest: digest(token),
+          collection: evaluationProfile()
+            ? undefined
+            : { evaluationOnly: false },
           collectionId,
           revokedAt: null,
           expiresAt: { gt: new Date() },

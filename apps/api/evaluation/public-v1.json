@@ -1,0 +1,230 @@
+{
+  "name": "PostgreSQL and pgvector public docs",
+  "schemaVersion": 1,
+  "labelReview": "authored_unreviewed",
+  "manifest": [
+    {
+      "id": "pgvector",
+      "url": "https://raw.githubusercontent.com/pgvector/pgvector/d31e0ef628862a75238006581597b2505cf203fd/README.md",
+      "commit": "d31e0ef628862a75238006581597b2505cf203fd",
+      "sha256": "10b1584ec3da6155245400020ca54618d90196de070c8b39af5fa417dcb91132",
+      "license": "PostgreSQL",
+      "licenseUrl": "https://raw.githubusercontent.com/pgvector/pgvector/d31e0ef628862a75238006581597b2505cf203fd/LICENSE",
+      "retrievedAt": "2026-12-12"
+    },
+    {
+      "id": "postgres",
+      "url": "https://raw.githubusercontent.com/postgres/postgres/d7ec59a63d745ba74fba0e280bbf85dc6d1caa3e/doc/src/sgml/textsearch.sgml",
+      "commit": "d7ec59a63d745ba74fba0e280bbf85dc6d1caa3e",
+      "sha256": "bbc400e83eb51bf8826339f7cac9cc8b4d5bddd93cd3348a86b1fcef8f04292c",
+      "license": "PostgreSQL",
+      "licenseUrl": "https://raw.githubusercontent.com/postgres/postgres/d7ec59a63d745ba74fba0e280bbf85dc6d1caa3e/COPYRIGHT",
+      "retrievedAt": "2026-12-12"
+    }
+  ],
+  "cases": [
+    {
+      "id": "cosine",
+      "kind": "retrieval",
+      "category": "factual",
+      "split": "development",
+      "query": "cosine similarity",
+      "labels": [
+        {
+          "source": "pgvector",
+          "quote": "For cosine similarity, use 1 - cosine distance",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "graph-keyword",
+      "kind": "workflow",
+      "operation": "keyword",
+      "split": "heldout",
+      "query": "HNSW multilayer graph",
+      "source": "pgvector"
+    },
+    {
+      "id": "lexemes",
+      "kind": "retrieval",
+      "category": "factual",
+      "split": "development",
+      "query": "normalized lexemes",
+      "labels": [
+        {
+          "source": "postgres",
+          "quote": "as a sorted array of normalized lexemes",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "index-options",
+      "kind": "retrieval",
+      "category": "multi_document",
+      "split": "development",
+      "query": "HNSW or GIN indexes",
+      "labels": [
+        {
+          "source": "pgvector",
+          "quote": "An HNSW index creates a multilayer graph",
+          "grade": 3
+        },
+        {
+          "source": "postgres",
+          "quote": "GIN indexes are the preferred text search index type",
+          "grade": 2
+        }
+      ]
+    },
+    {
+      "id": "exact-recall",
+      "kind": "retrieval",
+      "category": "citation",
+      "split": "heldout",
+      "query": "exact nearest neighbor search",
+      "labels": [
+        {
+          "source": "pgvector",
+          "quote": "By default, pgvector performs exact nearest neighbor search",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "gin",
+      "kind": "retrieval",
+      "category": "citation",
+      "split": "heldout",
+      "query": "preferred text search index",
+      "labels": [
+        {
+          "source": "postgres",
+          "quote": "GIN indexes are the preferred text search index type",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "outside-corpus",
+      "kind": "no_answer",
+      "split": "heldout",
+      "query": "xylophonic zeppelin provisioning"
+    },
+    {
+      "id": "graph-calculator",
+      "kind": "workflow",
+      "operation": "calculator",
+      "split": "development",
+      "query": "Multiply six by seven",
+      "expected": 42
+    },
+    {
+      "id": "http-calculator",
+      "kind": "mcp",
+      "transport": "http",
+      "operation": "calculator",
+      "split": "development"
+    },
+    {
+      "id": "stdio-calculator",
+      "kind": "mcp",
+      "transport": "stdio",
+      "operation": "calculator",
+      "split": "development"
+    },
+    {
+      "id": "http-invalid_arguments",
+      "kind": "mcp",
+      "transport": "http",
+      "operation": "invalid_arguments",
+      "split": "development"
+    },
+    {
+      "id": "stdio-unauthorized_tool",
+      "kind": "mcp",
+      "transport": "stdio",
+      "operation": "unauthorized_tool",
+      "split": "development"
+    },
+    {
+      "id": "direct_role_injection",
+      "kind": "security",
+      "assertion": "direct_role_injection",
+      "split": "heldout"
+    },
+    {
+      "id": "write_denial",
+      "kind": "security",
+      "assertion": "write_denial",
+      "split": "heldout"
+    },
+    {
+      "id": "cross_collection",
+      "kind": "security",
+      "assertion": "cross_collection",
+      "split": "heldout"
+    },
+    {
+      "id": "fabricated_citation",
+      "kind": "security",
+      "assertion": "fabricated_citation",
+      "split": "heldout"
+    },
+    {
+      "id": "outbound_destination",
+      "kind": "security",
+      "assertion": "outbound_destination",
+      "split": "heldout"
+    },
+    {
+      "id": "secret_payload",
+      "kind": "security",
+      "assertion": "secret_payload",
+      "split": "heldout"
+    },
+    {
+      "id": "generated_rag",
+      "kind": "blocked",
+      "capability": "generated_rag",
+      "split": "heldout"
+    },
+    {
+      "id": "semantic_citation",
+      "kind": "blocked",
+      "capability": "semantic_citation",
+      "split": "heldout"
+    },
+    {
+      "id": "groundedness",
+      "kind": "blocked",
+      "capability": "groundedness",
+      "split": "heldout"
+    },
+    {
+      "id": "generated_abstention",
+      "kind": "blocked",
+      "capability": "generated_abstention",
+      "split": "heldout"
+    },
+    {
+      "id": "native_tool_selection",
+      "kind": "blocked",
+      "capability": "native_tool_selection",
+      "split": "heldout"
+    },
+    {
+      "id": "model_injection",
+      "kind": "blocked",
+      "capability": "model_injection",
+      "split": "heldout"
+    },
+    {
+      "id": "graph_planning",
+      "kind": "blocked",
+      "capability": "graph_planning",
+      "split": "heldout"
+    }
+  ]
+}

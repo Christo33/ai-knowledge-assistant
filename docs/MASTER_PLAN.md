@@ -77,3 +77,7 @@ PostgreSQL authentication, rotating sessions, collection RBAC, user-owned memory
 ## P15 implementation and verification
 
 Local security boundaries and durable PostgreSQL AI quotas are live verified. Adversarial input and document text could not authorize actions. Concurrent quota enforcement, restart persistence, scoped outbound denial and reservation recovery passed against disposable PostgreSQL data. Hosted model resistance and provider verification remain blocked. Three inherited Prisma advisory entries remain unresolved, and production security acceptance stays open. [P15 security setup and verification](P15_SETUP.md)
+
+## P16 implementation and verification
+
+PostgreSQL-backed evaluation now records pinned public-corpus versions, authorized runs, evidence-level and document-level retrieval scores, and explicit local MCP, LangGraph and security outcomes. The initial corpus contains 25 authored cases with independently unreviewed labels. The local precision gate remains below target, and production acceptance remains blocked by missing live-provider evidence. Real semantic retrieval, generated RAG and groundedness, native LLM tool selection, semantic routing and live adversarial evaluation remain open. Earlier security, deployment and provider backlog is retained. [P16 evaluation setup and measured results](P16_SETUP.md)
