@@ -1,3 +1,5 @@
+import { hasCredential, suspicious } from '../security/content';
+import { securityContext } from '../security/security.service';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { EmbeddingError } from '../embeddings/embedding-types';
 import { LlmLimits } from '../llm/llm-limits';
@@ -59,6 +61,8 @@ export class ToolDispatcher {
     )
       return failure('invalid_arguments');
 
+    if (hasCredential(JSON.stringify(call.arguments)))
+      return failure('credential_payload');
     let prepared;
     try {
       prepared = tool.prepare(call.arguments);
@@ -85,6 +89,19 @@ export class ToolDispatcher {
         aborted,
       ]);
       deadline.throwIfAborted();
+      const encoded = JSON.stringify(value);
+      if (hasCredential(encoded)) return failure('credential_payload');
+      if (
+        value.sources.some(
+          ({ citation }) =>
+            'collectionId' in citation &&
+            citation.collectionId !== principal.collectionId,
+        )
+      )
+        return failure('invalid_provenance');
+      const scope = securityContext.getStore();
+      if (scope && suspicious(encoded))
+        await scope.service.audit('suspicious_evidence', scope);
       const result = { callId: call.id, ok: true as const, value };
       if (Buffer.byteLength(JSON.stringify(result)) > 8192)
         return failure('tool_result_too_large');

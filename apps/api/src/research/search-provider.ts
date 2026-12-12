@@ -1,3 +1,4 @@
+import { SecurityFault, SecurityService } from '../security/security.service';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
@@ -128,6 +129,7 @@ export class TavilyProvider implements SearchProvider {
         }),
       });
     } catch (error) {
+      if (error instanceof SecurityFault) throw new SearchError(error.code);
       signal.throwIfAborted();
       const code = (error as { cause?: { code?: string } })?.cause?.code;
       if (
@@ -192,14 +194,17 @@ export class TavilyProvider implements SearchProvider {
 export class SearchProviderRegistry {
   private readonly providers = new Map<string, SearchProvider>();
 
-  constructor() {
+  constructor(security: SecurityService) {
     const key = process.env.TAVILY_API_KEY;
     if (
       process.env.WEB_RESEARCH_PROVIDER === 'tavily' &&
       key &&
       /^tvly-[a-zA-Z0-9_-]{8,128}$/.test(key)
     )
-      this.providers.set('tavily', new TavilyProvider(key));
+      this.providers.set(
+        'tavily',
+        new TavilyProvider(key, security.fetch('research')),
+      );
   }
 
   active() {

@@ -1,3 +1,4 @@
+import { GovernedAI } from '../security/security.interceptor';
 import { CollectionAccess, UserAccess } from '../auth/access.service';
 import {
   BadRequestException,
@@ -149,6 +150,7 @@ export class MemoryController {
   }
 
   @Post('conversations/:id/executions')
+  @GovernedAI('memory')
   @UserAccess()
   @HttpCode(200)
   async start(
@@ -189,6 +191,7 @@ export class MemoryController {
   }
 
   @Post('conversations/:id/executions/:execution/resume')
+  @GovernedAI('memory')
   @UserAccess()
   @HttpCode(200)
   async resume(

@@ -1,3 +1,6 @@
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { SecurityModule } from './security/security.module';
+import { SecurityInterceptor } from './security/security.interceptor';
 import { Module } from '@nestjs/common';
 import { AgentModule } from './agent/agent.module';
 import { ApprovalModule } from './approvals/approval.module';
@@ -20,6 +23,7 @@ import { WorkflowModule } from './workflows/workflow.module';
 
 @Module({
   imports: [
+    SecurityModule,
     PrismaModule,
     LlmModule,
     EmbeddingModule,
@@ -34,6 +38,7 @@ import { WorkflowModule } from './workflows/workflow.module';
   ],
   controllers: [HealthController, CollectionsController, DocumentsController],
   providers: [
+    { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
     CollectionsApiKeyGuard,
     DocumentJobs,
     DocumentWorker,

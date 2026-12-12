@@ -1,3 +1,4 @@
+import { GovernedAI } from '../security/security.interceptor';
 import { CollectionAccess } from '../auth/access.service';
 import {
   Body,
@@ -47,6 +48,7 @@ export class McpDiscoveryController {
   ) {}
 
   @Post('tools')
+  @GovernedAI('body')
   @CollectionAccess('read', 'body')
   @HttpCode(200)
   async tools(

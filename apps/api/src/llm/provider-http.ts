@@ -1,3 +1,7 @@
+import {
+  reconcileProviderUsage,
+  SecurityFault,
+} from '../security/security.service';
 import { LlmError, TokenUsage } from './llm.types';
 
 const MAX_RESPONSE_BYTES = 128 * 1024;
@@ -27,7 +31,11 @@ export async function postJson(
       body: JSON.stringify(body),
       signal,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof SecurityFault)
+      throw new LlmError(
+        error.code === 'security_quota' ? 'rate_limit' : 'outbound_policy',
+      );
     throw new LlmError(signal.aborted ? 'timeout' : 'upstream_transient');
   }
 
@@ -57,7 +65,9 @@ export async function postJson(
       if (length > maxResponseBytes) throw new LlmError('invalid_output');
       text += decoder.decode(chunk.value, { stream: true });
     }
-    return JSON.parse(text + decoder.decode()) as unknown;
+    const value: unknown = JSON.parse(text + decoder.decode());
+    await reconcileProviderUsage(response, value);
+    return value;
   } catch {
     throw new LlmError(signal.aborted ? 'timeout' : 'invalid_output');
   } finally {

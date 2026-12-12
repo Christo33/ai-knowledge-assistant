@@ -73,6 +73,8 @@ export class RagService {
               ),
           },
         );
+        if (result.hits.some((hit) => hit.collectionId !== input.collectionId))
+          throw new LlmError('invalid_citation');
         const retrieval = {
           collectionId: input.collectionId,
           requestedMode: result.requestedMode,

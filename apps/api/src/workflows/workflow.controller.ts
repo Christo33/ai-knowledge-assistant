@@ -1,3 +1,4 @@
+import { GovernedAI } from '../security/security.interceptor';
 import { CollectionAccess } from '../auth/access.service';
 import {
   BadRequestException,
@@ -26,6 +27,7 @@ export class WorkflowController {
   constructor(private readonly workflows: WorkflowService) {}
 
   @Post('run')
+  @GovernedAI('body')
   @CollectionAccess('read', 'body')
   @HttpCode(200)
   @ApiOperation({

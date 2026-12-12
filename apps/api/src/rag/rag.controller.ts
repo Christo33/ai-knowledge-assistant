@@ -1,3 +1,4 @@
+import { GovernedAI } from '../security/security.interceptor';
 import { CollectionAccess } from '../auth/access.service';
 import {
   Body,
@@ -65,6 +66,7 @@ export class RagController {
   constructor(private readonly rag: RagService) {}
 
   @Post('ask')
+  @GovernedAI('body')
   @CollectionAccess('read', 'body')
   @HttpCode(200)
   @ApiOperation({ summary: 'Answer from current, collection-scoped evidence' })

@@ -418,3 +418,51 @@ model McpCredential {
   @@index([collectionId, expiresAt])
   @@map("auth_mcp_credentials")
 }
+
+model SecurityPolicy {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scope String @db.VarChar(36)
+  kind String @db.VarChar(16)
+  destination String @db.VarChar(512)
+  classification String @db.VarChar(16)
+  enabled Boolean @default(false)
+  ownerId String? @db.Uuid
+  @@unique([scope, kind, destination])
+  @@map("security_policies")
+}
+
+model SecurityCounter {
+  key String @id @db.VarChar(128)
+  count Int @default(0)
+  expiresAt DateTime
+  @@index([expiresAt])
+  @@map("security_counters")
+}
+
+model SecurityReservation {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestId String @db.Uuid
+  userId String? @db.Uuid
+  collectionId String? @db.Uuid
+  provider String @db.VarChar(16)
+  status String @db.VarChar(16)
+  inputTokens Int?
+  outputTokens Int?
+  totalTokens Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([status, updatedAt])
+  @@index([requestId])
+  @@map("security_reservations")
+}
+
+model SecurityAudit {
+  id BigInt @id @default(autoincrement())
+  requestId String? @db.Uuid
+  userId String? @db.Uuid
+  collectionId String? @db.Uuid
+  code String @db.VarChar(40)
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@map("security_audit")
+}

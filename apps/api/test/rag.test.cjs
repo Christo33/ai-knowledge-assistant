@@ -41,14 +41,17 @@ test('ranked context removes duplicate and overlapping text, preserving Unicode 
   assert.equal(data.question, 'Where?');
   assert.equal(data.sources.length, 2);
   assert.equal(data.sources[0].page, 2);
-  assert.equal(data.sources[1].filename, 'document');
+  assert.equal(context.sources[1].citation.filename, 'document');
   assert.equal(data.sources[1].excerpt, ' followed by Beta');
-  assert.equal(data.sources[1].start, 23);
-  assert.equal(data.sources[1].end, 40);
+  assert.equal(context.sources[1].citation.start, 23);
+  assert.equal(context.sources[1].citation.end, 40);
   assert.ok(!('page' in data.sources[1]));
-  assert.equal(data.sources[1].chunkId, 'doc-a:1');
+  assert.equal(context.sources[1].citation.chunkId, 'doc-a:1');
   assert.equal(data.sources[1].sourceId, 's_' + nonce + '_2');
-  assert.doesNotMatch(context.request.user, /fixture-hash|\/private/);
+  assert.doesNotMatch(
+    context.request.user,
+    /fixture-hash|\/private|documentId|chunkId|collectionId|filename/,
+  );
   const repeat = assembleContext('Where?', hits, 3000, 8000, nonce);
   assert.deepEqual(repeat.request, context.request);
 });

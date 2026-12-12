@@ -1,3 +1,4 @@
+import { SecurityService } from '../security/security.service';
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -38,6 +39,8 @@ interface Connection {
 
 @Injectable()
 export class McpClientManager implements OnModuleDestroy {
+  constructor(private readonly security: SecurityService) {}
+
   readonly servers = readServers(process.env);
   private readonly connections = new Map<string, Connection>();
   private readonly stop = new AbortController();
@@ -220,7 +223,16 @@ export class McpClientManager implements OnModuleDestroy {
             maxBufferSize: 65_536,
           })
         : new StreamableHTTPClientTransport(server.endpoint, {
-            fetch: pinnedFetch(server.endpoint, server.localDevelopment),
+            fetch: server.localDevelopment
+              ? pinnedFetch(server.endpoint, true)
+              : (input, init) => {
+                  if (!this.security)
+                    throw new RemoteToolError('remote_provider_unavailable');
+                  const pinned = pinnedFetch(server.endpoint, false);
+                  return this.security.fetch('mcp', (target, options) =>
+                    pinned(target as string, options),
+                  )(input, init);
+                },
             requestInit: {
               redirect: 'error',
               headers: server.apiKey ? { 'X-API-Key': server.apiKey } : {},

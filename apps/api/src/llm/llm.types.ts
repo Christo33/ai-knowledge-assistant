@@ -51,6 +51,7 @@ export type LlmErrorCode =
   | 'rate_limit'
   | 'budget_exhausted'
   | 'timeout'
+  | 'outbound_policy'
   | 'upstream_auth'
   | 'upstream_rejected'
   | 'upstream_transient'

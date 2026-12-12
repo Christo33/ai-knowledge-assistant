@@ -73,3 +73,7 @@ Verification-only PostgreSQL ticket creation and optimistic updates are live ver
 ## P14 implementation and verification
 
 PostgreSQL authentication, rotating sessions, collection RBAC, user-owned memory, scoped read-only MCP and distinct proposer/approver identities are live verified locally. The legacy shared key is disabled by default, unresolved ownership remains quarantined and executable legacy approvals were invalidated by migration. Production writes remain disabled. External activation, email recovery, MFA, MCP OAuth and public HTTPS deployment verification remain open. [P14 setup and verification](P14_SETUP.md)
+
+## P15 implementation and verification
+
+Local security boundaries and durable PostgreSQL AI quotas are live verified. Adversarial input and document text could not authorize actions. Concurrent quota enforcement, restart persistence, scoped outbound denial and reservation recovery passed against disposable PostgreSQL data. Hosted model resistance and provider verification remain blocked. Three inherited Prisma advisory entries remain unresolved, and production security acceptance stays open. [P15 security setup and verification](P15_SETUP.md)

@@ -1,3 +1,4 @@
+import { GovernedAI } from '../security/security.interceptor';
 import { CollectionAccess } from '../auth/access.service';
 import {
   Body,
@@ -73,6 +74,7 @@ export class AgentController {
   constructor(private readonly agent: AgentService) {}
 
   @Post('run')
+  @GovernedAI('body')
   @CollectionAccess('read', 'body')
   @HttpCode(200)
   @ApiOperation({

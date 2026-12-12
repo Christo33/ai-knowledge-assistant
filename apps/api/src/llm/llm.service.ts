@@ -1,3 +1,4 @@
+import { hasCredential } from '../security/content';
 import { Injectable, Logger } from '@nestjs/common';
 import { setTimeout as wait } from 'node:timers/promises';
 import { LlmLimits } from './llm-limits';
@@ -89,6 +90,8 @@ export class LlmService {
           this.limits.recordAttempt();
         },
       );
+      if (hasCredential(JSON.stringify(result)))
+        throw new LlmError('invalid_output');
       return { ...result, model: provider.model };
     });
   }
@@ -165,6 +168,7 @@ export class LlmService {
       });
 
       usage = result.usage;
+      if (hasCredential(result.json)) throw new LlmError('invalid_output');
       const output = parse(result.json);
       const latencyMs = Math.round(performance.now() - start);
       const metadata = {

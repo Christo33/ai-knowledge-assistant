@@ -27,7 +27,8 @@
     "test:workflow:db": "node --test test/workflow-db.test.cjs",
     "test:memory:db": "node --test test/memory-db.test.cjs",
     "test:approval:db": "node --test test/approval-db.test.cjs",
-    "test:auth:db": "node --test test/auth-db.test.cjs"
+    "test:auth:db": "node --test test/auth-db.test.cjs",
+    "test:security:db": "node --test test/security-db.test.cjs"
   },
   "dependencies": {
     "@langchain/core": "1.5.4",

@@ -53,6 +53,7 @@ interface Execution {
 const blockedCodes = new Set([
   'disabled',
   'upstream_auth',
+  'outbound_policy',
   'permission_denied',
   'unknown_tool',
   'research_unavailable',

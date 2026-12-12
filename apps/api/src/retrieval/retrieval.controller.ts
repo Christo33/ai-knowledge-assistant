@@ -1,3 +1,4 @@
+import { GovernedAI } from '../security/security.interceptor';
 import { CollectionAccess } from '../auth/access.service';
 import {
   Body,
@@ -69,6 +70,7 @@ export class RetrievalController {
   constructor(private readonly retrieval: RetrievalService) {}
 
   @Post('search')
+  @GovernedAI('body')
   @CollectionAccess('read', 'body')
   @HttpCode(200)
   @ApiOperation({

@@ -1,3 +1,5 @@
+import { hasCredential } from '../security/content';
+import { securityContext, SecurityFault } from '../security/security.service';
 import {
   BadRequestException,
   ConflictException,
@@ -364,6 +366,9 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
   ) {
     await this.requireConversation(session, conversationId);
     const input = permittedInput(raw, session.collectionId);
+    if (hasCredential(JSON.stringify(input)))
+      throw new SecurityFault('credential_payload');
+    const security = securityContext.getStore();
     const inputHash = digest(JSON.stringify(canonical(input)));
     return this.withConversationLock(conversationId, async () => {
       await this.requireConversation(session, conversationId);
@@ -377,6 +382,11 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
           throw quota('idempotency_mismatch');
         return this.executionResponse(existing);
       }
+      if (security)
+        await security.service.admit({
+          ...security,
+          collectionId: session.collectionId,
+        });
       const execution = await this.db.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(120057)`;
         if ((await tx.memoryExecution.count()) >= 128)
@@ -444,6 +454,9 @@ export class MemoryService implements OnModuleInit, OnModuleDestroy {
       const raw: Partial<WorkflowInput> = { ...parsed.data };
       delete raw.collectionId;
       const input = permittedInput(raw, session.collectionId);
+      if (hasCredential(JSON.stringify(input)))
+        throw new SecurityFault('credential_payload');
+      // Resumes keep the P12 durable operation counters and original deadline.
       await this.db.memoryExecution.update({
         where: { id },
         data: { status: 'interrupted' },

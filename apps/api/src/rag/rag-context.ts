@@ -1,3 +1,4 @@
+import { hasCredential } from '../security/content';
 import { randomBytes } from 'node:crypto';
 import type { EvidenceHit } from '../embeddings/semantic-search.service';
 import { estimateInputTokens } from '../llm/llm.service';
@@ -79,7 +80,11 @@ function duplicate(text: string, selected: ContextSource[]) {
 function message(question: string, sources: ContextSource[]) {
   return JSON.stringify({
     question,
-    sources: sources.map(({ citation, excerpt }) => ({ ...citation, excerpt })),
+    sources: sources.map(({ citation, excerpt }) => ({
+      sourceId: citation.sourceId,
+      page: citation.page,
+      excerpt,
+    })),
   });
 }
 
@@ -107,6 +112,7 @@ export function assembleContext<T extends ContextHit>(
 
   for (const hit of hits) {
     const { start, end, excerpt } = uncoveredExcerpt(hit, sources);
+    if (hasCredential(excerpt) || hasCredential(hit.filename)) continue;
     const normalized = normalize(excerpt);
     if (!normalized || duplicate(normalized, sources)) continue;
     const source: ContextSource<T> = {

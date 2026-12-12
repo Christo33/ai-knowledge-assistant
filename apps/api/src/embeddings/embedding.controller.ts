@@ -1,3 +1,4 @@
+import { GovernedAI } from '../security/security.interceptor';
 import { CollectionAccess, PlatformAccess } from '../auth/access.service';
 import {
   ArgumentsHost,
@@ -138,6 +139,7 @@ export class CollectionEmbeddingsController {
   }
 
   @Post('embedding-index/reindex')
+  @GovernedAI('params')
   @CollectionAccess('documents')
   @HttpCode(202)
   reindex(
@@ -185,6 +187,7 @@ export class CollectionEmbeddingsController {
   }
 
   @Post('semantic-search')
+  @GovernedAI('params')
   @CollectionAccess()
   @HttpCode(200)
   search(

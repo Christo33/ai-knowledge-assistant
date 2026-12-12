@@ -13,6 +13,7 @@ export type ToolPermission =
 export interface ToolPrincipal {
   collectionId: string;
   permissions: ReadonlySet<ToolPermission>;
+  allowedTools?: ReadonlySet<string>;
   recheck?: () => Promise<void>;
   researchQuery?: string;
   remoteTool?: { name: string; arguments: Record<string, unknown> };
@@ -73,6 +74,8 @@ export function permitsTool(principal: ToolPrincipal, rule: ToolRule) {
     (rule.access === 'read' ||
       rule.access === 'compute' ||
       rule.access === 'external_read') &&
+    (!principal.allowedTools ||
+      principal.allowedTools.has(rule.definition.name)) &&
     principal.permissions.has(rule.permission) &&
     (rule.permission !== 'mcp:remote' ||
       principal.remoteTool?.name === rule.definition.name) &&

@@ -1,3 +1,4 @@
+import { SecurityModule } from '../security/security.module';
 import { Module } from '@nestjs/common';
 import { McpClientModule } from '../mcp-client/mcp-client.module';
 import { ResearchService } from '../research/research.service';
@@ -10,7 +11,7 @@ import { AgentController } from './agent.controller';
 import { AGENT_LIMITS, AgentService, agentLimits } from './agent.service';
 
 @Module({
-  imports: [ToolsModule, LlmModule, McpClientModule],
+  imports: [SecurityModule, ToolsModule, LlmModule, McpClientModule],
   controllers: [AgentController, McpDiscoveryController],
   exports: [ExternalTools],
   providers: [

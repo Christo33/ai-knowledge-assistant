@@ -1,3 +1,4 @@
+import { SecurityFault, SecurityService } from '../security/security.service';
 import {
   Injectable,
   Logger,
@@ -20,6 +21,7 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
     private readonly jobs: EmbeddingJobs,
     private readonly provider: EmbeddingProviderService,
     private readonly registry: EmbeddingRegistry,
+    private readonly security: SecurityService,
   ) {}
 
   onModuleInit() {
@@ -52,18 +54,23 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
     const start = performance.now();
     let result;
     try {
-      result = await this.provider.embed(
-        batch.model,
-        batch.items.map((item) => item.content),
-        'document',
-        this.stop.signal,
+      result = await this.security.embeddingJob(batch.collectionId, () =>
+        this.provider.embed(
+          batch.model,
+          batch.items.map((item) => item.content),
+          'document',
+          this.stop.signal,
+        ),
       );
     } catch (error) {
       if (this.stop.signal.aborted) return;
       const failure =
         error instanceof EmbeddingError
           ? error
-          : new EmbeddingError('provider_failure', true);
+          : new EmbeddingError(
+              'provider_failure',
+              !(error instanceof SecurityFault),
+            );
       await this.jobs.finish(batch, { error: failure });
       this.logger.warn({
         modelId: batch.model.id,

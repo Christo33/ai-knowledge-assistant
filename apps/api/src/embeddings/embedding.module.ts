@@ -1,3 +1,5 @@
+import { SecurityService } from '../security/security.service';
+import { SecurityModule } from '../security/security.module';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma.module';
 import { readEmbeddingConfig } from './embedding-config';
@@ -12,7 +14,7 @@ import { EmbeddingRegistry } from './embedding-registry';
 import { SemanticSearchService } from './semantic-search.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [SecurityModule, PrismaModule],
   controllers: [EmbeddingModelsController, CollectionEmbeddingsController],
   exports: [
     SemanticSearchService,
@@ -27,8 +29,12 @@ import { SemanticSearchService } from './semantic-search.service';
     SemanticSearchService,
     {
       provide: EmbeddingRegistry,
-      useFactory: () =>
-        new EmbeddingRegistry(readEmbeddingConfig(process.env), fetch),
+      inject: [SecurityService],
+      useFactory: (security: SecurityService) =>
+        new EmbeddingRegistry(
+          readEmbeddingConfig(process.env),
+          security.fetch('embedding'),
+        ),
     },
   ],
 })

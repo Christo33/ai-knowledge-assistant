@@ -1,3 +1,4 @@
+import { GovernedAI } from '../security/security.interceptor';
 import { UserAccess } from '../auth/access.service';
 import {
   Body,
@@ -49,6 +50,7 @@ export class LlmController {
   constructor(private readonly llm: LlmService) {}
 
   @Post('generate')
+  @GovernedAI('none')
   @UserAccess()
   @HttpCode(200)
   @ApiOperation({

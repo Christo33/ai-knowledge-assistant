@@ -7,6 +7,7 @@ export const llmErrors: Record<LlmErrorCode, readonly [number, string]> = {
   rate_limit: [429, 'Generation rate limit reached'],
   budget_exhausted: [429, 'Workflow generation budget exhausted'],
   timeout: [504, 'Generation deadline exceeded'],
+  outbound_policy: [503, 'Outbound provider operation unavailable'],
   upstream_auth: [503, 'Provider credentials were rejected'],
   upstream_rejected: [502, 'Provider rejected the generation request'],
   upstream_transient: [503, 'Provider is temporarily unavailable'],
