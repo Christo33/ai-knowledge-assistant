@@ -42,6 +42,7 @@ const operations = [
   'realtime.auth',
   'realtime.control',
   'realtime.delivery',
+  'sse.execution',
   'document.job',
   'embedding.job',
 ] as const;

@@ -1,3 +1,4 @@
+import { json, type Request, type Response, type NextFunction } from 'express';
 import {
   initializeTelemetry,
   httpObservation,
@@ -22,6 +23,28 @@ async function bootstrap() {
     logger: operationalLogger,
   });
   app.use(httpObservation);
+  if (process.env.SSE_ENABLED === 'true') {
+    const boundedJson = json({ limit: 8192, inflate: false });
+    app.use(
+      '/api/streams',
+      (req: Request, res: Response, next: NextFunction) => {
+        boundedJson(req, res, (error?: unknown) => {
+          if (!error) {
+            next();
+            return;
+          }
+          const tooLarge =
+            typeof error === 'object' &&
+            error !== null &&
+            'status' in error &&
+            error.status === 413;
+          res
+            .status(tooLarge ? 413 : 400)
+            .json({ code: 'invalid_stream_payload' });
+        });
+      },
+    );
+  }
   app.setGlobalPrefix('api');
   app.enableCors({
     origin:

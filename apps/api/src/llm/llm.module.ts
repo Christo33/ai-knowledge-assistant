@@ -19,6 +19,7 @@ import { ProviderRegistry } from './provider.registry';
         new ProviderRegistry(
           readLlmConfig(process.env),
           security.fetch('inference'),
+          security.fetch('inference', fetch, true),
         ),
     },
   ],

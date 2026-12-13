@@ -4,22 +4,26 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { setTimeout: wait } = require('node:timers/promises');
 const { createRequire, Module } = require('node:module');
-const { readFileSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { resolve } = require('node:path');
 const { JSDOM } = require(process.env.P18_DOM_MODULE || 'jsdom');
 const base = resolve(__dirname, '../../..');
 const appRequire = createRequire(resolve(base, 'apps/web/package.json'));
-const { transpileModule, ModuleKind } = appRequire('typescript');
+const { buildSync } = appRequire('esbuild');
 const src = resolve(base, 'apps/web/src/realtime.ts');
 const file = resolve(base, 'apps/web/src/realtime-compiled.cjs');
 const compiled = new Module(file);
 compiled.filename = file;
 compiled.paths = Module._nodeModulePaths(resolve(base, 'apps/web/src'));
 compiled._compile(
-  transpileModule(readFileSync(src, 'utf8'), {
-    compilerOptions: { module: ModuleKind.CommonJS, target: 99 },
-  }).outputText,
+  buildSync({
+    entryPoints: [src],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    external: ['react', 'socket.io-client'],
+  }).outputFiles[0].text,
   file,
 );
 const { useRealtimeResource } = compiled.exports;

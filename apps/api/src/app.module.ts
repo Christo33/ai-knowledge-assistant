@@ -1,3 +1,4 @@
+import { StreamModule } from './streaming/stream.module';
 import { RealtimeGateway } from './realtime/realtime.gateway';
 import { ObservabilityModule } from './observability/observability.module';
 import { EvaluationModule } from './evaluation/evaluation.module';
@@ -27,6 +28,7 @@ import { WorkflowModule } from './workflows/workflow.module';
 @Module({
   imports: [
     SecurityModule,
+    StreamModule,
     ObservabilityModule,
     EvaluationModule,
     PrismaModule,

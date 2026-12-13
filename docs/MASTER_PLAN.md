@@ -89,3 +89,7 @@ Structured request logging, bounded OpenTelemetry traces, authenticated monitori
 ## P18 implementation and verification
 
 The opt-in authenticated Socket.IO gateway and React resource synchronization hook are implemented. Local verification used actual WebSocket and Engine.IO polling connections, PostgreSQL-backed invalidations, session and membership revocation checks, and authoritative REST resynchronization after restart. Production writes and hosted provider calls remain disabled. Public HTTPS and multi-instance delivery remain open. P16 acceptance history and the separate Personal AI Assistant roadmap remain unchanged. [P18 setup and verification](P18_SETUP.md)
+
+## P19 implementation and verification
+
+Authenticated fetch SSE, durable execution admission, cancellation and REST status recovery are implemented. Local verification used actual PostgreSQL keyword retrieval and confirmed heartbeat, authorization, cancellation, disconnect and interrupted process recovery. Gemini and Groq native protocol implementations passed isolated fixtures. Hosted streaming, verified usage and billing, public HTTPS and full browser verification remain open. P16 acceptance and the separate Personal AI Assistant roadmap remain unchanged. [P19 setup and verification](P19_SETUP.md)

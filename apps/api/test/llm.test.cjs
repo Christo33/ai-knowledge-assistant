@@ -7,6 +7,7 @@ const { NestFactory } = require('@nestjs/core');
 const { LlmModule } = require('../dist/llm/llm.module');
 const { LlmLimits } = require('../dist/llm/llm-limits');
 const { retryAfterMs } = require('../dist/llm/provider-http');
+const { SecurityService } = require('../dist/security/security.service');
 
 const httpFetch = global.fetch;
 const localKey = 'a'.repeat(64);
@@ -41,18 +42,32 @@ async function createApp(t, config, mockFetch) {
   ]) {
     delete process.env[name];
   }
-  Object.assign(process.env, { COLLECTIONS_API_KEY: localKey, ...config });
+  Object.assign(process.env, {
+    COLLECTIONS_API_KEY: localKey,
+    NODE_ENV: 'verification',
+    AUTH_LEGACY_LOCAL_VERIFICATION: 'true',
+    ...config,
+  });
   const previousKey = env.COLLECTIONS_API_KEY;
   t.after(() => {
     if (previousKey === undefined) delete process.env.COLLECTIONS_API_KEY;
     else process.env.COLLECTIONS_API_KEY = previousKey;
+    for (const name of ['NODE_ENV', 'AUTH_LEGACY_LOCAL_VERIFICATION']) {
+      if (env[name] === undefined) delete process.env[name];
+      else process.env[name] = env[name];
+    }
   });
   global.fetch = mockFetch;
+  // Adapter fixtures inject their transport here. The PostgreSQL security
+  // integration suite verifies the real P15/P17 authorization boundary.
+  const guardedFetch = SecurityService.prototype.fetch;
+  SecurityService.prototype.fetch = () => mockFetch;
   let app;
   try {
     app = await NestFactory.create(LlmModule, { logger: false });
   } finally {
     global.fetch = httpFetch;
+    SecurityService.prototype.fetch = guardedFetch;
     for (const name of [
       ...Object.keys(geminiConfig),
       ...Object.keys(groqConfig),

@@ -580,3 +580,23 @@ model MonetaryWarning {
   @@index([createdAt])
   @@map("monetary_warnings")
 }
+
+model StreamExecution {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestKey String @db.Uuid
+  collectionId String @db.Uuid
+  userId String @db.Uuid
+  sessionId String @db.Uuid
+  mode String @db.VarChar(12)
+  status String @db.VarChar(20)
+  leaseUntil DateTime
+  result Json?
+  errorCode String? @db.VarChar(32)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([sessionId, requestKey])
+  @@index([status, leaseUntil])
+  @@index([updatedAt])
+  @@index([userId, createdAt])
+  @@map("stream_executions")
+}

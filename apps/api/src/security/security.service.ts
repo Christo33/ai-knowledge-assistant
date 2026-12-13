@@ -69,7 +69,13 @@ function destination(kind: Kind, raw: string) {
     url.username ||
     url.password ||
     url.port ||
-    url.search ||
+    (url.search &&
+      !(
+        kind === 'inference' &&
+        url.origin === 'https://generativelanguage.googleapis.com' &&
+        url.pathname.endsWith(':streamGenerateContent') &&
+        url.search === '?alt=sse'
+      )) ||
     url.hash ||
     url.href !== raw ||
     url.href.length > 512
@@ -92,7 +98,8 @@ function destination(kind: Kind, raw: string) {
       (kind === 'embedding' &&
         ['embedContent', 'batchEmbedContents'].includes(method ?? '')) ||
       (kind === 'inference' &&
-        ['generateContent', 'countTokens'].includes(method ?? ''))
+        (['generateContent', 'countTokens'].includes(method ?? '') ||
+          (method === 'streamGenerateContent' && url.search === '?alt=sse')))
     )
       return { provider: 'gemini' as const, key: url.origin };
   }
@@ -109,6 +116,22 @@ export async function reconcileProviderUsage(
 ) {
   const receipt = receipts.get(response);
   if (receipt) await receipt.service.usage(receipt.id, value);
+}
+
+export async function settleProviderStream(
+  response: Response,
+  completed: boolean,
+  usage?: unknown,
+) {
+  const receipt = receipts.get(response);
+  if (!receipt) return;
+  receipts.delete(response);
+  const changed = await receipt.service.transition(
+    receipt.id,
+    completed ? 'completed' : 'uncertain',
+  );
+  if (changed && completed && usage !== undefined)
+    await receipt.service.usage(receipt.id, usage);
 }
 
 @Injectable()
@@ -456,7 +479,11 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
     return target.provider;
   }
 
-  fetch(kind: Kind, send: typeof fetch = fetch): typeof fetch {
+  fetch(
+    kind: Kind,
+    send: typeof fetch = fetch,
+    deferCompletion = false,
+  ): typeof fetch {
     return (input, init) =>
       observed('provider', async () => {
         const scope = securityContext.getStore();
@@ -508,7 +535,7 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
           throw new SecurityFault('security_storage');
         try {
           const result = await send(input, { ...init, redirect: 'error' });
-          await this.transition(row.id, 'completed');
+          if (!deferCompletion) await this.transition(row.id, 'completed');
           receipts.set(result, { service: this, id: row.id });
           return result;
         } catch (error) {

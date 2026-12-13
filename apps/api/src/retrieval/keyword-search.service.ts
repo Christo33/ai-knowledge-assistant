@@ -42,8 +42,15 @@ export class KeywordSearchService {
     });
     if (!collection) throw new NotFoundException('Collection not found');
     signal.throwIfAborted();
-    const hits = await db.$queryRaw<EvidenceHit[]>(
-      keywordCandidatesQuery(collectionId, query, limit),
+    const hits = await db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET LOCAL statement_timeout = '5s'`;
+        signal.throwIfAborted();
+        return tx.$queryRaw<EvidenceHit[]>(
+          keywordCandidatesQuery(collectionId, query, limit),
+        );
+      },
+      { timeout: 6500, maxWait: 2000 },
     );
     signal.throwIfAborted();
     return hits;

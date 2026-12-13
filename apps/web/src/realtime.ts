@@ -1,3 +1,4 @@
+import { sharedAccessToken } from './access-token';
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 
@@ -23,20 +24,6 @@ export interface RealtimeOptions<T> {
   enabled?: boolean;
   reconnectAttempts?: number;
   pollMs?: number;
-}
-
-const outstanding = new WeakMap<
-  RealtimeOptions<unknown>['accessToken'],
-  Promise<string>
->();
-function sharedAccessToken(get: RealtimeOptions<unknown>['accessToken']) {
-  const pending = outstanding.get(get);
-  if (pending) return pending;
-  const next = Promise.resolve()
-    .then(get)
-    .finally(() => outstanding.delete(get));
-  outstanding.set(get, next);
-  return next;
 }
 
 export function useRealtimeResource<T>({

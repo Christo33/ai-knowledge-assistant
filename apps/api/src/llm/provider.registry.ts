@@ -7,13 +7,17 @@ export class ProviderRegistry {
   private readonly providers = new Map<ProviderId, LlmProvider>();
   readonly timeoutMs: number;
 
-  constructor(config: LlmConfig, fetcher: typeof fetch) {
+  constructor(
+    config: LlmConfig,
+    fetcher: typeof fetch,
+    streamFetcher = fetcher,
+  ) {
     this.timeoutMs = config.timeoutMs;
     for (const entry of config.providers) {
       const provider =
         entry.id === 'gemini'
-          ? new GeminiProvider(entry, fetcher)
-          : new GroqProvider(entry, fetcher);
+          ? new GeminiProvider(entry, fetcher, streamFetcher)
+          : new GroqProvider(entry, fetcher, streamFetcher);
       this.providers.set(entry.id, provider);
     }
   }

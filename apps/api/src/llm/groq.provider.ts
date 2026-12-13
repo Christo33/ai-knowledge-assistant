@@ -36,6 +36,7 @@ export class GroqProvider implements LlmProvider {
   constructor(
     private readonly config: Extract<ProviderConfig, { id: 'groq' }>,
     private readonly fetcher: typeof fetch,
+    private readonly streamFetcher = fetcher,
   ) {
     this.model = config.model;
     this.contextTokens = config.contextTokens;
@@ -50,6 +51,24 @@ export class GroqProvider implements LlmProvider {
       request,
       signal,
     );
+  }
+
+  prepareStream(request: GenerationRequest) {
+    return {
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      headers: { Authorization: `Bearer ${this.config.apiKey}` },
+      fetcher: this.streamFetcher,
+      body: {
+        model: this.model,
+        messages: [
+          { role: 'system', content: request.system },
+          { role: 'user', content: request.user },
+        ],
+        max_completion_tokens: request.maxOutputTokens,
+        stream: true,
+        response_format: { type: 'json_object' },
+      },
+    };
   }
 
   async generate(request: GenerationRequest, signal: AbortSignal) {

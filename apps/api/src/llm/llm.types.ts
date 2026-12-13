@@ -1,3 +1,4 @@
+import type { NativePlan } from './native-stream';
 import type { ToolRound, ToolRoundRequest } from './tool-round.types';
 
 export const PROVIDERS = ['gemini', 'groq'] as const;
@@ -30,6 +31,7 @@ export interface LlmProvider {
   model: string;
   contextTokens: number;
   toolsEnabled?: boolean;
+  prepareStream?(request: GenerationRequest): NativePlan;
   toolRound?(
     request: ToolRoundRequest,
     signal: AbortSignal,

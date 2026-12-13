@@ -1,3 +1,4 @@
+import { nativeResponse, type NativePlan } from './native-stream';
 import { hasCredential } from '../security/content';
 import { Injectable, Logger } from '@nestjs/common';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -48,6 +49,55 @@ export class LlmService {
       GENERAL_ANSWER_PROMPT.version,
       parseAnswer,
     ).then(({ output, metadata }) => ({ ...output, metadata }));
+  }
+
+  prepareNative(providerId: ProviderId, user: string) {
+    const provider = this.registry.get(providerId);
+    const request = {
+      system: GENERAL_ANSWER_PROMPT.system,
+      user,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+    };
+    if (
+      estimateInputTokens(request) + request.maxOutputTokens >
+      provider.contextTokens
+    )
+      throw new LlmError('context_limit');
+    if (!provider.prepareStream) throw new LlmError('disabled');
+    return provider.prepareStream(request);
+  }
+
+  native(provider: ProviderId, plan: NativePlan, parent: AbortSignal) {
+    return this.limits.withSlot(async () => {
+      const signal = AbortSignal.any([
+        parent,
+        AbortSignal.timeout(this.registry.timeoutMs),
+      ]);
+      signal.throwIfAborted();
+      this.limits.recordAttempt();
+      const result = await nativeResponse(provider, plan, signal);
+      if (hasCredential(result.json)) throw new LlmError('invalid_output');
+      const output = parseAnswer(result.json);
+      if (
+        hasCredential(JSON.stringify(output)) ||
+        output.answer.includes(GENERAL_ANSWER_PROMPT.system) ||
+        /<\/?(?:think|analysis|reasoning)\b/iu.test(JSON.stringify(output))
+      )
+        throw new LlmError('invalid_output');
+      const deltas: string[] = [];
+      let chunk = '';
+      for (const delta of result.deltas) {
+        for (const point of delta) {
+          if (chunk.length + point.length > 1000) {
+            deltas.push(chunk);
+            chunk = '';
+          }
+          chunk += point;
+        }
+      }
+      if (chunk) deltas.push(chunk);
+      return { output, usage: result.usage, deltas };
+    });
   }
 
   contextTokens(providerId: ProviderId) {

@@ -41,6 +41,7 @@ export class GeminiProvider implements LlmProvider {
   constructor(
     private readonly config: Extract<ProviderConfig, { id: 'gemini' }>,
     private readonly fetcher: typeof fetch,
+    private readonly streamFetcher = fetcher,
   ) {
     this.model = config.model;
     this.contextTokens = config.contextTokens;
@@ -87,6 +88,15 @@ export class GeminiProvider implements LlmProvider {
       request,
       signal,
     );
+  }
+
+  prepareStream(request: GenerationRequest) {
+    return {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:streamGenerateContent?alt=sse`,
+      headers: { 'x-goog-api-key': this.config.apiKey },
+      body: this.body(request),
+      fetcher: this.streamFetcher,
+    };
   }
 
   async generate(request: GenerationRequest, signal: AbortSignal) {
