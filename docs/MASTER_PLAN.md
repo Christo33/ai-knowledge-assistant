@@ -85,3 +85,7 @@ PostgreSQL-backed evaluation now records pinned public-corpus versions, authoriz
 ## P17 implementation and verification
 
 Structured request logging, bounded OpenTelemetry traces, authenticated monitoring and exact-decimal pricing and budget records are implemented. The local application emitted real traces across PostgreSQL retrieval, evaluation, workflows and MCP. The isolated PostgreSQL budget suite verified atomic reservations and reconciliation using arithmetic fixtures. Outbound provider activation, live usage, verified billing and production acceptance remain blocked. P16's Precision@5 failure and independently unreviewed dataset status stand. [P17 setup and measurements](P17_SETUP.md)
+
+## P18 implementation and verification
+
+The opt-in authenticated Socket.IO gateway and React resource synchronization hook are implemented. Local verification used actual WebSocket and Engine.IO polling connections, PostgreSQL-backed invalidations, session and membership revocation checks, and authoritative REST resynchronization after restart. Production writes and hosted provider calls remain disabled. Public HTTPS and multi-instance delivery remain open. P16 acceptance history and the separate Personal AI Assistant roadmap remain unchanged. [P18 setup and verification](P18_SETUP.md)

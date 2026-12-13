@@ -1,3 +1,4 @@
+import { invalidate } from '../realtime/events';
 import { Observed } from '../observability/telemetry';
 import { AccessService, actorOf } from '../auth/access.service';
 import { AuthService, Identity } from '../auth/auth.service';
@@ -346,7 +347,19 @@ export class ApprovalService implements OnModuleDestroy {
         },
         { timeout: 5000 },
       );
-      return this.runGraph(scope, row, false);
+      invalidate({
+        resource: 'approval',
+        resourceId: row.id,
+        collectionId: row.collectionId,
+      });
+      const outcome = await this.runGraph(scope, row, false);
+      if (outcome.workflowStatus === 'waiting_for_approval')
+        invalidate({
+          resource: 'approval',
+          resourceId: row.id,
+          collectionId: row.collectionId,
+        });
+      return outcome;
     });
   }
 
@@ -435,7 +448,7 @@ export class ApprovalService implements OnModuleDestroy {
     });
     if (!found) throw new NotFoundException();
     return this.memory.withConversationLock(found.conversationId, async () => {
-      return this.db.$transaction(
+      const { result, changed } = await this.db.$transaction(
         async (tx) => {
           await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(140068)`;
           await this.access.collection(actor, collectionId, 'approve', tx);
@@ -454,7 +467,7 @@ export class ApprovalService implements OnModuleDestroy {
             throw new ConflictException({ code: 'separate_approver_required' });
           const intended = decisions[decision];
           if (row.status === intended && row.decidedByUserId === actor.id)
-            return response(row);
+            return { result: response(row), changed: false };
           if (
             row.expiresAt <= new Date() ||
             (row.status !== 'pending' &&
@@ -479,10 +492,13 @@ export class ApprovalService implements OnModuleDestroy {
               principalId: actor.id,
             },
           });
-          return response(saved);
+          return { result: response(saved), changed: true };
         },
         { timeout: 5000 },
       );
+      if (changed)
+        invalidate({ resource: 'approval', resourceId: id, collectionId });
+      return result;
     });
   }
 
@@ -492,13 +508,13 @@ export class ApprovalService implements OnModuleDestroy {
     return row;
   }
 
-  private transition(
+  private async transition(
     row: TicketApproval,
     status: string,
     event: string,
     outcome: string,
   ) {
-    return this.db.$transaction(
+    const transitioned = await this.db.$transaction(
       async (tx) => {
         const updated = await tx.ticketApproval.updateMany({
           where: { id: row.id, status: row.status },
@@ -512,6 +528,12 @@ export class ApprovalService implements OnModuleDestroy {
       },
       { timeout: 5000 },
     );
+    invalidate({
+      resource: 'approval',
+      resourceId: row.id,
+      collectionId: row.collectionId,
+    });
+    return transitioned;
   }
 
   private compile() {

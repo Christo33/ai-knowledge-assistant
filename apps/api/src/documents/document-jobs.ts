@@ -1,3 +1,4 @@
+import { invalidate } from '../realtime/events';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
@@ -11,6 +12,7 @@ import { LEASE_SECONDS, MAX_ATTEMPTS } from './ingestion-limits';
 
 interface DocumentClaim {
   documentId: string;
+  collectionId: string;
   attempts: number;
   leaseToken: string;
 }
@@ -19,9 +21,9 @@ interface DocumentClaim {
 export class DocumentJobs {
   constructor(private readonly prisma: PrismaService) {}
 
-  claim() {
+  async claim() {
     const leaseToken = randomUUID();
-    return this.prisma.db.$transaction(async (tx) => {
+    const claimed = await this.prisma.db.$transaction(async (tx) => {
       const [lock] = await tx.$queryRaw<{ acquired: boolean }[]>`
         SELECT pg_try_advisory_xact_lock(170420, 1) AS acquired
       `;
@@ -50,10 +52,17 @@ export class DocumentJobs {
                lease_until = timezone('UTC', now()) + make_interval(secs => ${LEASE_SECONDS}::integer),
                error_code = NULL, updated_at = timezone('UTC', now())
           FROM next_job WHERE job.document_id = next_job.document_id
-        RETURNING job.document_id AS "documentId", job.attempts, job.lease_token AS "leaseToken"
+        RETURNING (SELECT collection_id FROM documents WHERE id=job.document_id) AS "collectionId", job.document_id AS "documentId", job.attempts, job.lease_token AS "leaseToken"
       `;
       return claim;
     });
+    if (claimed)
+      invalidate({
+        resource: 'document',
+        resourceId: claimed.documentId,
+        collectionId: claimed.collectionId,
+      });
+    return claimed;
   }
 
   load(claim: DocumentClaim) {
@@ -64,7 +73,7 @@ export class DocumentJobs {
   }
 
   async succeed(claim: DocumentClaim, chunks: DocumentChunkInput[]) {
-    await this.prisma.db.$transaction(async (tx) => {
+    const changed = await this.prisma.db.$transaction(async (tx) => {
       const updated = await tx.documentProcessingJob.updateMany({
         where: {
           documentId: claim.documentId,
@@ -85,14 +94,30 @@ export class DocumentJobs {
           documentId: claim.documentId,
         })),
       });
-      await enqueueMissing(tx, collectionId, { documentId: claim.documentId });
+      const enqueued = await enqueueMissing(tx, collectionId, {
+        documentId: claim.documentId,
+      });
+      return { collectionId, enqueued };
     });
+    if (changed) {
+      invalidate({
+        resource: 'document',
+        resourceId: claim.documentId,
+        collectionId: changed.collectionId,
+      });
+      if (changed.enqueued)
+        invalidate({
+          resource: 'embedding',
+          resourceId: changed.collectionId,
+          collectionId: changed.collectionId,
+        });
+    }
   }
 
   async fail(claim: DocumentClaim, error: ExtractionError) {
     const retry = error.retryable && claim.attempts < MAX_ATTEMPTS;
     const availableAt = new Date(Date.now() + (retry ? 2000 : 0));
-    await this.prisma.db.documentProcessingJob.updateMany({
+    const updated = await this.prisma.db.documentProcessingJob.updateMany({
       where: {
         documentId: claim.documentId,
         status: 'RUNNING',
@@ -106,5 +131,11 @@ export class DocumentJobs {
         availableAt,
       },
     });
+    if (updated.count)
+      invalidate({
+        resource: 'document',
+        resourceId: claim.documentId,
+        collectionId: claim.collectionId,
+      });
   }
 }

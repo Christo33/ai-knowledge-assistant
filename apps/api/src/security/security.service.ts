@@ -1,3 +1,4 @@
+import { invalidate } from '../realtime/events';
 import {
   budgetReservation,
   estimate,
@@ -271,31 +272,72 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
       counters.push(['send:collection:' + scope.collectionId, 100, day]);
     if (kind === 'research')
       counters.push(['send:research:' + scope.actor.id, 25, day]);
-    return this.charge(counters, async (tx, now) => {
-      const budget = await budgetReservation(
-        tx,
-        {
-          collectionId: scope.collectionId,
-          provider,
-          kind,
-          model,
-          outputLimit,
+    try {
+      const { row, collectionWarning } = await this.charge(
+        counters,
+        async (tx, now) => {
+          const budget = await budgetReservation(
+            tx,
+            {
+              collectionId: scope.collectionId,
+              provider,
+              kind,
+              model,
+              outputLimit,
+            },
+            now,
+          );
+          if (!budget) throw new SecurityFault('monetary_budget');
+          const { collectionWarning, ...cost } = budget;
+          const row = await tx.securityReservation.create({
+            data: {
+              ...cost,
+              status: 'reserved',
+              provider,
+              model,
+              requestId: scope.id,
+              userId: scope.actor.id,
+              collectionId: scope.collectionId,
+            },
+          });
+          return { row, collectionWarning };
         },
-        now,
       );
-      if (!budget) throw new SecurityFault('monetary_budget');
-      return tx.securityReservation.create({
-        data: {
-          ...budget,
-          status: 'reserved',
-          provider,
-          model,
-          requestId: scope.id,
-          userId: scope.actor.id,
+      if (scope.collectionId) {
+        if (collectionWarning)
+          invalidate({
+            resource: 'budget',
+            resourceId: scope.collectionId,
+            collectionId: scope.collectionId,
+          });
+        if ('sessionId' in scope.actor)
+          invalidate({
+            resource: 'usage',
+            committed: true,
+            resourceId: row.id,
+            collectionId: scope.collectionId,
+            owner: scope.actor.id,
+            sessionId: scope.actor.sessionId,
+          });
+      }
+      return row;
+    } catch (error) {
+      if (
+        error instanceof SecurityFault &&
+        error.code === 'monetary_budget' &&
+        scope.collectionId &&
+        'sessionId' in scope.actor
+      )
+        invalidate({
+          resource: 'usage',
+          outcome: 'denied',
+          resourceId: scope.id,
           collectionId: scope.collectionId,
-        },
-      });
-    });
+          owner: scope.actor.id,
+          sessionId: scope.actor.sessionId,
+        });
+      throw error;
+    }
   }
 
   async transition(id: string, to: State) {

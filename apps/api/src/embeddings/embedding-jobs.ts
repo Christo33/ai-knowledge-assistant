@@ -1,3 +1,4 @@
+import { invalidate } from '../realtime/events';
 import { Injectable } from '@nestjs/common';
 import { EmbeddingModel, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -38,7 +39,7 @@ export class EmbeddingJobs {
              lease_until = NULL, lease_token = NULL, error_code = 'INTERRUPTED', available_at = timezone('UTC', now())
        WHERE status = 'RUNNING' AND lease_until <= timezone('UTC', now())
     `;
-    return db.$transaction(async (tx) => {
+    const batch = await db.$transaction(async (tx) => {
       const [lock] = await tx.$queryRaw<
         { acquired: boolean }[]
       >`SELECT pg_try_advisory_xact_lock(170420, 2) AS acquired`;
@@ -94,6 +95,13 @@ export class EmbeddingJobs {
       });
       return { collectionId: scope.collectionId, model, leaseToken, items };
     });
+    if (batch)
+      invalidate({
+        resource: 'embedding',
+        resourceId: batch.collectionId,
+        collectionId: batch.collectionId,
+      });
+    return batch;
   }
 
   async finish(
@@ -101,7 +109,8 @@ export class EmbeddingJobs {
     outcome: { vectors: string[] } | { error: EmbeddingError },
   ) {
     const { collectionId, model, items, leaseToken } = batch;
-    await this.prisma.db.$transaction(async (tx) => {
+    const changed = await this.prisma.db.$transaction(async (tx) => {
+      let changed = false;
       await lockEmbeddingCollection(tx, collectionId);
       const [settings] = await tx.$queryRaw<{ usable: boolean }[]>`
         SELECT (${appliesTo(Prisma.sql`${model.id}::uuid`)}) IS TRUE AS usable
@@ -119,7 +128,8 @@ export class EmbeddingJobs {
           leaseUntil: { gt: new Date() },
         };
         if (!settings?.usable) {
-          await tx.embeddingJob.deleteMany({ where });
+          const deleted = await tx.embeddingJob.deleteMany({ where });
+          changed ||= deleted.count > 0;
           continue;
         }
         const job = await tx.embeddingJob.findFirst({
@@ -153,6 +163,7 @@ export class EmbeddingJobs {
             errorCode: stale ? null : (error?.code ?? null),
           },
         });
+        changed ||= updated.count > 0;
         if (updated.count && !stale && 'vectors' in outcome) {
           await tx.$executeRaw`
             INSERT INTO document_chunk_embeddings (collection_id, document_id, position, model_id, dimensions, content_hash, embedding)
@@ -163,6 +174,13 @@ export class EmbeddingJobs {
           `;
         }
       }
+      return changed;
     });
+    if (changed)
+      invalidate({
+        resource: 'embedding',
+        resourceId: collectionId,
+        collectionId,
+      });
   }
 }

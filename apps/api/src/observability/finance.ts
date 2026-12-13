@@ -118,6 +118,7 @@ export async function budgetReservation(
     request.outputLimit! <= price.outputLimit;
   if (!supported) return policies.length ? null : {};
   const reservedCost = estimate(price, price.inputLimit, price.outputLimit);
+  let collectionWarning = false;
   for (const policy of policies) {
     const startsAt = utcWindow(now, policy.period);
     const [ledger] = await tx.$queryRaw<
@@ -131,7 +132,7 @@ export async function budgetReservation(
     if (ledger.unknown > 0n || used.gt(policy.limit)) return null;
     for (const threshold of warningThresholds) {
       if (used.mul(100).gte(policy.limit.mul(threshold))) {
-        await tx.monetaryWarning.createMany({
+        const inserted = await tx.monetaryWarning.createMany({
           data: {
             scope: policy.scope,
             period: policy.period,
@@ -140,8 +141,10 @@ export async function budgetReservation(
           },
           skipDuplicates: true,
         });
+        if (policy.scope === request.collectionId && inserted.count)
+          collectionWarning = true;
       }
     }
   }
-  return { priceId: price.id, reservedCost };
+  return { priceId: price.id, reservedCost, collectionWarning };
 }

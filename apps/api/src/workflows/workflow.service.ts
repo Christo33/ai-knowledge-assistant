@@ -1,3 +1,5 @@
+import { invalidate, type RealtimeEvent } from '../realtime/events';
+import { identities } from '../auth/auth.service';
 import { observed } from '../observability/telemetry';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons';
@@ -41,6 +43,7 @@ export interface DurableWorkflow {
 }
 type Recheck = NonNullable<DispatchResult['current']>;
 interface Execution {
+  actor?: { id: string; sessionId: string };
   input: WorkflowInput;
   principal: ToolPrincipal;
   signal: AbortSignal;
@@ -158,6 +161,22 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
     durable?: DurableWorkflow,
   ) {
     const requestId = randomUUID();
+    const actor = identities.get(request);
+    const progress = (
+      phase: RealtimeEvent['phase'],
+      outcome?: RealtimeEvent['outcome'],
+    ) => {
+      if (actor)
+        invalidate({
+          resource: 'workflow',
+          resourceId: requestId,
+          collectionId: input.collectionId,
+          owner: actor.id,
+          sessionId: actor.sessionId,
+          phase,
+          outcome,
+        });
+    };
     const timeout = AbortSignal.timeout(
       durable?.remainingMs ?? workflowLimits.durationMs,
     );
@@ -213,6 +232,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
           input.collectionId,
           signal,
         );
+        progress('started');
         let approved: ToolPrincipal;
         try {
           approved = this.external.approve(
@@ -236,6 +256,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
           };
         }
         const execution: Execution = {
+          actor,
           input,
           principal: approved,
           signal,
@@ -253,6 +274,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
         );
       });
       const state = await (durable ? work : Promise.race([work, cancelled]));
+      progress('finished', state.status ?? undefined);
       return workflowResponse(state);
     } catch (error) {
       if (
@@ -269,6 +291,7 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
             budgets: { ...counts },
             errors: [codeOf(error)],
           };
+      progress('finished', state.status ?? undefined);
       return workflowResponse(state);
     } finally {
       signal.removeEventListener('abort', abort);
@@ -312,22 +335,42 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
     return execution;
   }
 
+  private async node(
+    state: WorkflowState,
+    phase: 'route' | Phase | 'finish',
+    work: () => Promise<Partial<WorkflowState>>,
+  ) {
+    const result = await observed(`graph.${phase}`, work);
+    const actor = this.context.getStore()?.actor;
+    if (actor)
+      invalidate({
+        resource: 'workflow',
+        resourceId: state.requestId,
+        collectionId: state.collectionId,
+        owner: actor.id,
+        sessionId: actor.sessionId,
+        phase,
+        outcome: result.status ?? result.results?.at(-1)?.status ?? undefined,
+      });
+    return result;
+  }
+
   private compile(checkpointer?: BaseCheckpointSaver) {
     return new StateGraph(workflowState)
       .addNode('route', (state) =>
-        observed('graph.route', () => this.route(state)),
+        this.node(state, 'route', () => this.route(state)),
       )
       .addNode('knowledge', (state) =>
-        observed('graph.knowledge', () => this.runStep('knowledge', state)),
+        this.node(state, 'knowledge', () => this.runStep('knowledge', state)),
       )
       .addNode('research', (state) =>
-        observed('graph.research', () => this.runStep('research', state)),
+        this.node(state, 'research', () => this.runStep('research', state)),
       )
       .addNode('action', (state) =>
-        observed('graph.action', () => this.runStep('action', state)),
+        this.node(state, 'action', () => this.runStep('action', state)),
       )
       .addNode('finish', (state) =>
-        observed('graph.finish', () => this.finish(state)),
+        this.node(state, 'finish', () => this.finish(state)),
       )
       .addEdge(START, 'route')
       .addConditionalEdges('route', (state) => state.plan[0] ?? 'finish', [

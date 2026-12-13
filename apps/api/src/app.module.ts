@@ -1,3 +1,4 @@
+import { RealtimeGateway } from './realtime/realtime.gateway';
 import { ObservabilityModule } from './observability/observability.module';
 import { EvaluationModule } from './evaluation/evaluation.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
@@ -44,6 +45,7 @@ import { WorkflowModule } from './workflows/workflow.module';
   providers: [
     { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
     CollectionsApiKeyGuard,
+    ...(process.env.REALTIME_ENABLED === 'true' ? [RealtimeGateway] : []),
     DocumentJobs,
     DocumentWorker,
     EmbeddingWorker,

@@ -1,3 +1,4 @@
+import { invalidate } from '../realtime/events';
 import {
   ConflictException,
   Injectable,
@@ -41,7 +42,7 @@ export class DocumentsService {
     await this.requireCollection(collectionId);
     const sha256 = createHash('sha256').update(upload.payload).digest('hex');
     try {
-      return await this.prisma.db.document.create({
+      const document = await this.prisma.db.document.create({
         data: {
           ...upload,
           payload: Uint8Array.from(upload.payload),
@@ -52,6 +53,12 @@ export class DocumentsService {
         },
         select: metadata,
       });
+      invalidate({
+        resource: 'document',
+        resourceId: document.id,
+        collectionId,
+      });
+      return document;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002')
@@ -127,6 +134,7 @@ export class DocumentsService {
     const document = await this.get(collectionId, id);
     if (updated.count === 0)
       throw new ConflictException('Document has no eligible retry');
+    invalidate({ resource: 'document', resourceId: id, collectionId });
     return document;
   }
 
@@ -157,6 +165,12 @@ export class DocumentsService {
         where: { id, collectionId },
         select: { id: true },
       });
+    });
+    invalidate({ resource: 'document', resourceId: id, collectionId });
+    invalidate({
+      resource: 'embedding',
+      resourceId: collectionId,
+      collectionId,
     });
   }
 }

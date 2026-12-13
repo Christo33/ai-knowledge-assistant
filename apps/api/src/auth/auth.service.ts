@@ -120,6 +120,10 @@ export class AuthService {
   }
 
   async identify(header: string | string[] | undefined) {
+    return (await this.identifyAccess(header)).actor;
+  }
+
+  async identifyAccess(header: string | string[] | undefined) {
     if (
       typeof header !== 'string' ||
       !/^Bearer [A-Za-z0-9_.-]{20,2048}$/.test(header)
@@ -145,7 +149,10 @@ export class AuthService {
       claims.data.exp - claims.data.iat > accessSeconds
     )
       return denied();
-    return this.current(claims.data.sub, claims.data.sid);
+    return {
+      actor: await this.current(claims.data.sub, claims.data.sid),
+      expires: claims.data.exp * 1000,
+    };
   }
 
   private issue(

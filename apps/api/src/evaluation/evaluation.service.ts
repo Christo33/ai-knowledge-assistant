@@ -1,3 +1,4 @@
+import { invalidate } from '../realtime/events';
 import { Observed } from '../observability/telemetry';
 import { hasCredential } from '../security/content';
 import { SecurityService } from '../security/security.service';
@@ -270,7 +271,7 @@ export class EvaluationService {
     ).length;
     if (!total)
       throw new BadRequestException({ code: 'empty_evaluation_split' });
-    return this.db.$transaction(async (tx) => {
+    const run = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(160080)`;
       await this.scope(request, collectionId, tx);
       const [{ now }] = await tx.$queryRaw<
@@ -323,6 +324,14 @@ export class EvaluationService {
         },
       });
     });
+    invalidate({
+      resource: 'evaluation',
+      resourceId: run.id,
+      collectionId,
+      owner: actor.id,
+      stateVersion: run.cursor,
+    });
+    return run;
   }
 
   private cases<T extends { split: string }>(cases: T[], split: string) {
@@ -366,6 +375,13 @@ export class EvaluationService {
       if (!row) throw new NotFoundException();
       if (row.status !== 'cancelled') throw new ConflictException();
     }
+    if (updated.count)
+      invalidate({
+        resource: 'evaluation',
+        resourceId: id,
+        collectionId,
+        owner: actor.id,
+      });
     return { status: 'cancelled' };
   }
 
@@ -471,7 +487,7 @@ export class EvaluationService {
     if (Buffer.byteLength(JSON.stringify(result.detail)) > 8192)
       result = { status: 'failed', detail: { reason: 'outcome_size_limit' } };
     await this.scope(request, collectionId);
-    return this.db.$transaction(async (tx) => {
+    const saved = await this.db.$transaction(async (tx) => {
       const next = run.cursor + 1;
       const updated = await tx.evaluationRun.updateMany({
         where: { id, fence, status: 'running' },
@@ -507,6 +523,15 @@ export class EvaluationService {
       });
       return { status, cursor: next, total: run.total };
     });
+    if (saved.cursor !== undefined)
+      invalidate({
+        resource: 'evaluation',
+        resourceId: id,
+        collectionId,
+        owner: actor.id,
+        stateVersion: saved.cursor,
+      });
+    return saved;
   }
 
   private async reportRun(request: Request, collectionId: string, id: string) {

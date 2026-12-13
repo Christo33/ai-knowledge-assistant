@@ -39,6 +39,9 @@ const operations = [
   'security',
   'provider',
   'budget',
+  'realtime.auth',
+  'realtime.control',
+  'realtime.delivery',
   'document.job',
   'embedding.job',
 ] as const;
@@ -191,6 +194,34 @@ function record(operation: Operation) {
   };
 }
 
+const realtime = { active: 0, connected: 0, disconnected: 0, overflow: 0 };
+let lastRealtimeLog = 0;
+export function realtimeState(
+  event: 'connected' | 'disconnected' | 'overflow',
+  active: number,
+) {
+  realtime.active = active;
+  realtime[event]++;
+  const now = Date.now();
+  if (
+    !enabled ||
+    now - lastRealtimeLog < 1000 ||
+    logStream().writableNeedDrain ||
+    process.env.AKA_LOG_REQUESTS === 'false'
+  )
+    return;
+  lastRealtimeLog = now;
+  logStream().write(
+    JSON.stringify({
+      timestamp: new Date(now).toISOString(),
+      severity: event === 'overflow' ? 'warn' : 'info',
+      event: 'realtime.' + event,
+      operation: 'realtime',
+      active,
+    }) + '\n',
+  );
+}
+
 export function snapshot() {
   const memory = process.memoryUsage();
   const cpu = process.cpuUsage();
@@ -205,6 +236,7 @@ export function snapshot() {
     },
     durationBucketUpperMs: [...bounds, null],
     operations: Object.fromEntries(metrics),
+    realtime: { ...realtime },
   };
 }
 
