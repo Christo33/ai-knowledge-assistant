@@ -1,3 +1,4 @@
+import { Observed } from '../observability/telemetry';
 import { SecurityFault, SecurityService } from '../security/security.service';
 import {
   Injectable,
@@ -48,6 +49,7 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
     }, 1000).unref();
   }
 
+  @Observed('embedding.job')
   private async process() {
     const batch = await this.jobs.claim();
     if (!batch || this.stop.signal.aborted) return;

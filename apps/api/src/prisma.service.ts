@@ -1,3 +1,4 @@
+import { observed } from './observability/telemetry';
 import {
   Injectable,
   OnApplicationShutdown,
@@ -6,9 +7,20 @@ import {
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 
+function tracedClient(connectionString: string): PrismaClient {
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString, max: 5 }),
+  }).$extends({
+    query: {
+      $allOperations: ({ args, query }) =>
+        observed('postgres', () => query(args)),
+    },
+  }) as unknown as PrismaClient; // The query-only extension preserves the client and transaction API.
+}
+
 @Injectable()
 export class PrismaService implements OnApplicationShutdown {
-  private client?: PrismaClient;
+  private client?: ReturnType<typeof tracedClient>;
 
   get db() {
     if (!this.client) {
@@ -19,9 +31,7 @@ export class PrismaService implements OnApplicationShutdown {
         );
       }
 
-      this.client = new PrismaClient({
-        adapter: new PrismaPg({ connectionString, max: 5 }),
-      });
+      this.client = tracedClient(connectionString);
     }
     return this.client;
   }

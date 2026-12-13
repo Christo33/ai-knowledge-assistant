@@ -532,6 +532,8 @@ test('persistent auth, scoped ownership, approval identity and actual read-only 
   }
   const client = new Client({ name: 'p14-reader', version: '1' });
   const stdio = new Client({ name: 'p14-stdio-reader', version: '1' });
+  const verifyTelemetry = process.env.P17_VERIFY_TELEMETRY === 'true';
+  let stdioLogs = '';
   const local = new StdioClientTransport({
     command: process.execPath,
     args: [resolve('dist/mcp/stdio.js')],
@@ -540,8 +542,14 @@ test('persistent auth, scoped ownership, approval identity and actual read-only 
       MCP_STDIO_ENABLED: 'true',
       MCP_COLLECTION_ID: scope,
       MCP_SERVICE_TOKEN: keyA.token,
+      ...(verifyTelemetry
+        ? { NODE_ENV: 'verification', AKA_TRACE_EXPORTER: 'local' }
+        : {}),
     },
-    stderr: 'ignore',
+    stderr: verifyTelemetry ? 'pipe' : 'ignore',
+  });
+  local.stderr?.on('data', (chunk) => {
+    stdioLogs = (stdioLogs + chunk).slice(-65_536);
   });
   try {
     await stdio.connect(local);
@@ -552,6 +560,33 @@ test('persistent auth, scoped ownership, approval identity and actual read-only 
       false,
     );
 
+    if (verifyTelemetry) {
+      const result = await stdio.callTool({
+        name: 'calculate',
+        arguments: { operation: 'add', left: 40, right: 2 },
+      });
+      assert.equal(result.structuredContent.sources[0].citation.result, 42);
+      await wait(600);
+      assert.ok(!stdioLogs.includes(keyA.token));
+      const rows = stdioLogs
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      const spans = rows.filter((row) => row.event === 'trace.span');
+      assert.ok(spans.some((row) => row.operation === 'mcp'));
+      assert.ok(
+        spans.some(
+          (row) =>
+            row.operation === 'postgres' &&
+            spans.some(
+              (parent) =>
+                parent.operation === 'mcp' &&
+                parent.spanId === row.parentSpanId,
+            ),
+        ),
+      );
+      console.log('Verified actual MCP stdio trace and PostgreSQL child span.');
+    }
     await client.connect(transport(keyA.token));
     assert.equal(
       (await client.listTools()).tools.some(
@@ -591,6 +626,19 @@ test('persistent auth, scoped ownership, approval identity and actual read-only 
     expected: 401,
   });
   await call('/auth/me', { token: rotated.result.accessToken, expected: 401 });
+  if (verifyTelemetry) {
+    await call('/monitoring/usage', {
+      token: rotated.result.accessToken,
+      expected: 401,
+    });
+    await call('/monitoring/collections/' + scope + '/usage', {
+      token: platformToken,
+      expected: 404,
+    });
+    await call('/monitoring/collections/' + scope + '/usage', {
+      token: admin.token,
+    });
+  }
   await call('/auth/refresh', {
     method: 'POST',
     refresh: rotated.cookie,

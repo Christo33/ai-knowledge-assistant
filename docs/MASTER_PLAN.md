@@ -81,3 +81,7 @@ Local security boundaries and durable PostgreSQL AI quotas are live verified. Ad
 ## P16 implementation and verification
 
 PostgreSQL-backed evaluation now records pinned public-corpus versions, authorized runs, evidence-level and document-level retrieval scores, and explicit local MCP, LangGraph and security outcomes. The initial corpus contains 25 authored cases with independently unreviewed labels. The local precision gate remains below target, and production acceptance remains blocked by missing live-provider evidence. Real semantic retrieval, generated RAG and groundedness, native LLM tool selection, semantic routing and live adversarial evaluation remain open. Earlier security, deployment and provider backlog is retained. [P16 evaluation setup and measured results](P16_SETUP.md)
+
+## P17 implementation and verification
+
+Structured request logging, bounded OpenTelemetry traces, authenticated monitoring and exact-decimal pricing and budget records are implemented. The local application emitted real traces across PostgreSQL retrieval, evaluation, workflows and MCP. The isolated PostgreSQL budget suite verified atomic reservations and reconciliation using arithmetic fixtures. Outbound provider activation, live usage, verified billing and production acceptance remain blocked. P16's Precision@5 failure and independently unreviewed dataset status stand. [P17 setup and measurements](P17_SETUP.md)

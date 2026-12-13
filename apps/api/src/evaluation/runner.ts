@@ -1,3 +1,4 @@
+import { localTraceHeaders } from '../observability/telemetry';
 import { validateAnswer } from '../rag/rag-output';
 import { LlmError } from '../llm/llm.types';
 import { SecurityFault, SecurityScope } from '../security/security.service';
@@ -50,6 +51,7 @@ async function request(context: RunContext, path: string, body?: object) {
       redirect: 'error',
       signal: context.signal,
       headers: {
+        ...localTraceHeaders(),
         authorization: context.authorization,
         'content-type': 'application/json',
       },
@@ -78,7 +80,11 @@ async function mcp(
     test.transport === 'http'
       ? new StreamableHTTPClientTransport(
           new URL(localUrl(process.env.MCP_HTTP_PORT, 4202) + '/mcp'),
-          { requestInit: { headers: { 'x-api-key': token } } },
+          {
+            requestInit: {
+              headers: { ...localTraceHeaders(), 'x-api-key': token },
+            },
+          },
         )
       : new StdioClientTransport({
           command: process.execPath,

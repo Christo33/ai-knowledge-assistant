@@ -1,3 +1,4 @@
+import { Observed } from '../observability/telemetry';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { LlmLimits } from '../llm/llm-limits';
 import { EmbeddingError } from '../embeddings/embedding-types';
@@ -44,6 +45,7 @@ export class RetrievalService {
     });
   }
 
+  @Observed('retrieval')
   async retrieve(
     collectionId: string,
     query: string,

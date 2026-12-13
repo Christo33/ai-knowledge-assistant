@@ -1,3 +1,4 @@
+import { ObservabilityModule } from './observability/observability.module';
 import { EvaluationModule } from './evaluation/evaluation.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { SecurityModule } from './security/security.module';
@@ -25,6 +26,7 @@ import { WorkflowModule } from './workflows/workflow.module';
 @Module({
   imports: [
     SecurityModule,
+    ObservabilityModule,
     EvaluationModule,
     PrismaModule,
     LlmModule,

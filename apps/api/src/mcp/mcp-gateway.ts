@@ -1,3 +1,4 @@
+import { Observed } from '../observability/telemetry';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
@@ -73,6 +74,7 @@ export class McpGateway {
     return server;
   }
 
+  @Observed('mcp')
   private async execute(
     principal: ToolPrincipal,
     name: string,

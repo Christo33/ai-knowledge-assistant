@@ -1,4 +1,11 @@
 import {
+  budgetReservation,
+  estimate,
+  providerModel,
+  reportedUsage,
+} from '../observability/finance';
+import { correlationId, Observed, observed } from '../observability/telemetry';
+import {
   HttpException,
   Injectable,
   OnModuleInit,
@@ -28,6 +35,7 @@ export const securityContext = new AsyncLocalStorage<SecurityScope>();
 export class SecurityFault extends HttpException {
   constructor(
     readonly code:
+      | 'monetary_budget'
       | 'security_quota'
       | 'outbound_policy'
       | 'security_storage'
@@ -35,7 +43,11 @@ export class SecurityFault extends HttpException {
   ) {
     super(
       { code },
-      code === 'security_quota' ? 429 : code === 'security_storage' ? 503 : 403,
+      ['security_quota', 'monetary_budget'].includes(code)
+        ? 429
+        : code === 'security_storage'
+          ? 503
+          : 403,
     );
   }
 }
@@ -86,23 +98,6 @@ function destination(kind: Kind, raw: string) {
   throw new SecurityFault('outbound_policy');
 }
 
-function usageOf(value: unknown) {
-  if (!value || typeof value !== 'object') return {};
-  const valueObject = value as Record<string, unknown>;
-  const groq = valueObject.usage;
-  const gemini = valueObject.usageMetadata;
-  const usage = (groq ?? gemini) as Record<string, unknown> | undefined;
-  if (!usage || typeof usage !== 'object') return {};
-  const valid = (n: unknown) =>
-    typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 2_147_483_647
-      ? n
-      : undefined;
-  return {
-    inputTokens: valid(usage.prompt_tokens ?? usage.promptTokenCount),
-    outputTokens: valid(usage.completion_tokens ?? usage.candidatesTokenCount),
-    totalTokens: valid(usage.total_tokens ?? usage.totalTokenCount),
-  };
-}
 const receipts = new WeakMap<
   Response,
   { service: SecurityService; id: string }
@@ -152,7 +147,7 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
     publicQuery?: string,
   ): SecurityScope {
     return {
-      id: randomUUID(),
+      id: correlationId() ?? randomUUID(),
       actor,
       collectionId,
       allowCollection,
@@ -215,9 +210,10 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
     ).catch(() => undefined);
   }
 
+  @Observed('security')
   private async charge<T>(
     counters: Counter[],
-    callback: (tx: Prisma.TransactionClient) => Promise<T>,
+    callback: (tx: Prisma.TransactionClient, now: Date) => Promise<T>,
   ) {
     try {
       return await this.db.$transaction(
@@ -236,7 +232,7 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
             WHERE security_counters."count"<${limit}`;
             if (!updated) throw new SecurityFault('security_quota');
           }
-          return callback(tx);
+          return callback(tx, clock.now);
         },
         { timeout: 5000, maxWait: 2000 },
       );
@@ -257,7 +253,14 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
     await this.charge(counters, async () => undefined);
   }
 
-  async reserve(scope: SecurityScope, provider: Provider, kind: Kind) {
+  @Observed('budget')
+  async reserve(
+    scope: SecurityScope,
+    provider: Provider,
+    kind: Kind,
+    model?: string,
+    outputLimit?: number,
+  ) {
     const counters: Counter[] = [
       ['send:global', 400, day],
       ['send:provider:' + provider, 100, day],
@@ -268,17 +271,31 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
       counters.push(['send:collection:' + scope.collectionId, 100, day]);
     if (kind === 'research')
       counters.push(['send:research:' + scope.actor.id, 25, day]);
-    return this.charge(counters, (tx) =>
-      tx.securityReservation.create({
+    return this.charge(counters, async (tx, now) => {
+      const budget = await budgetReservation(
+        tx,
+        {
+          collectionId: scope.collectionId,
+          provider,
+          kind,
+          model,
+          outputLimit,
+        },
+        now,
+      );
+      if (!budget) throw new SecurityFault('monetary_budget');
+      return tx.securityReservation.create({
         data: {
+          ...budget,
           status: 'reserved',
           provider,
+          model,
           requestId: scope.id,
           userId: scope.actor.id,
           collectionId: scope.collectionId,
         },
-      }),
-    );
+      });
+    });
   }
 
   async transition(id: string, to: State) {
@@ -292,21 +309,35 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
     return row.count === 1;
   }
 
+  @Observed('budget')
   async usage(id: string, value: unknown) {
-    const data = usageOf(value);
-    if (Object.values(data).some((metric) => metric !== undefined)) {
-      // A replay must not overwrite provider evidence already recorded.
-      await this.db.securityReservation.updateMany({
-        where: {
-          id,
-          status: 'completed',
-          inputTokens: null,
-          outputTokens: null,
-          totalTokens: null,
-        },
-        data,
-      });
-    }
+    const row = await this.db.securityReservation.findUnique({ where: { id } });
+    if (!row || row.status !== 'completed' || row.usageSource) return;
+    const data = reportedUsage(row.provider, value);
+    if (!Object.values(data).some((metric) => metric !== undefined)) return;
+    const price = row.priceId
+      ? await this.db.providerPrice.findUnique({ where: { id: row.priceId } })
+      : null;
+    const estimatedCost =
+      price &&
+      data.inputTokens !== undefined &&
+      data.outputTokens !== undefined &&
+      (data.totalTokens === undefined ||
+        data.totalTokens === data.inputTokens + data.outputTokens) &&
+      (data.reasoningTokens === undefined ||
+        data.reasoningTokens <= data.outputTokens) &&
+      (data.cachedTokens === undefined || data.cachedTokens <= data.inputTokens)
+        ? estimate(price, data.inputTokens, data.outputTokens)
+        : undefined;
+    await this.db.securityReservation.updateMany({
+      where: { id, status: 'completed', usageSource: null },
+      data: {
+        ...data,
+        estimatedCost,
+        usageSource:
+          row.provider === 'groq' ? 'groq_usage' : 'gemini_usage_metadata',
+      },
+    });
   }
 
   async authorize(
@@ -384,44 +415,65 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
   }
 
   fetch(kind: Kind, send: typeof fetch = fetch): typeof fetch {
-    return async (input, init) => {
-      const scope = securityContext.getStore();
-      if (init?.method !== 'POST') throw new SecurityFault('outbound_policy');
-      let provider: Provider;
-      try {
-        provider = await this.authorize(
+    return (input, init) =>
+      observed('provider', async () => {
+        const scope = securityContext.getStore();
+        if (init?.method !== 'POST') throw new SecurityFault('outbound_policy');
+        let provider: Provider;
+        try {
+          provider = await this.authorize(
+            scope,
+            kind,
+            String(input),
+            typeof init?.body === 'string' ? init.body : undefined,
+          );
+        } catch (error) {
+          await this.audit(
+            error instanceof SecurityFault &&
+              error.code === 'credential_payload'
+              ? 'credential_blocked'
+              : 'outbound_denied',
+            scope,
+          );
+          throw error;
+        }
+        if (!scope) throw new SecurityFault('outbound_policy');
+        let model: string | undefined;
+        let outputLimit: number | undefined;
+        try {
+          model = providerModel(provider, String(input), String(init?.body));
+          if (provider === 'groq')
+            outputLimit = (
+              JSON.parse(String(init?.body)) as {
+                max_completion_tokens?: number;
+              }
+            ).max_completion_tokens;
+        } catch {
+          throw new SecurityFault('outbound_policy');
+        }
+        const row = await this.reserve(
           scope,
+          provider,
           kind,
-          String(input),
-          typeof init?.body === 'string' ? init.body : undefined,
+          model,
+          outputLimit,
         );
-      } catch (error) {
-        await this.audit(
-          error instanceof SecurityFault && error.code === 'credential_payload'
-            ? 'credential_blocked'
-            : 'outbound_denied',
-          scope,
-        );
-        throw error;
-      }
-      if (!scope) throw new SecurityFault('outbound_policy');
-      const row = await this.reserve(scope, provider, kind);
-      if (init?.signal?.aborted) {
-        await this.transition(row.id, 'released');
-        init.signal.throwIfAborted();
-      }
-      if (!(await this.transition(row.id, 'attempted')))
-        throw new SecurityFault('security_storage');
-      try {
-        const result = await send(input, { ...init, redirect: 'error' });
-        await this.transition(row.id, 'completed');
-        receipts.set(result, { service: this, id: row.id });
-        return result;
-      } catch (error) {
-        await this.transition(row.id, 'uncertain').catch(() => undefined);
-        throw error;
-      }
-    };
+        if (init?.signal?.aborted) {
+          await this.transition(row.id, 'released');
+          init.signal.throwIfAborted();
+        }
+        if (!(await this.transition(row.id, 'attempted')))
+          throw new SecurityFault('security_storage');
+        try {
+          const result = await send(input, { ...init, redirect: 'error' });
+          await this.transition(row.id, 'completed');
+          receipts.set(result, { service: this, id: row.id });
+          return result;
+        } catch (error) {
+          await this.transition(row.id, 'uncertain').catch(() => undefined);
+          throw error;
+        }
+      });
   }
 
   async cleanup() {
@@ -438,7 +490,11 @@ export class SecurityService implements OnModuleInit, OnModuleDestroy {
       "updatedAt"=${now} WHERE id IN (SELECT id FROM security_reservations WHERE status IN ('attempted','reserved')
       AND "updatedAt"<${abandoned} ORDER BY "updatedAt" LIMIT 128) AND status IN ('attempted','reserved')`;
     await db.$executeRaw`DELETE FROM security_reservations WHERE id IN (SELECT id FROM security_reservations
-      WHERE status IN ('completed','released') AND "updatedAt"<${cutoff} ORDER BY "updatedAt" LIMIT 128)`;
+      WHERE status IN ('completed','released') AND "updatedAt"<${cutoff}
+      AND (status='released' OR (("priceId" IS NULL OR "estimatedCost" IS NOT NULL) AND "updatedAt"<${new Date(now.getTime() - 90 * day)})) ORDER BY "updatedAt" LIMIT 128)`;
+    await db.$executeRaw`DELETE FROM monetary_warnings WHERE (scope,period,"startsAt",threshold) IN (
+      SELECT scope,period,"startsAt",threshold FROM monetary_warnings WHERE "createdAt"<${new Date(now.getTime() - 90 * day)}
+      ORDER BY "createdAt" LIMIT 128)`;
     await db.$executeRaw`DELETE FROM security_audit WHERE id IN (SELECT id FROM security_audit
       WHERE "createdAt"<${cutoff} ORDER BY "createdAt" LIMIT 128)`;
   }

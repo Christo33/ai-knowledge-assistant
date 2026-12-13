@@ -1,3 +1,4 @@
+import { httpObservation } from '../observability/telemetry';
 import {
   Injectable,
   Module,
@@ -52,12 +53,13 @@ export class McpHttpServer implements OnApplicationBootstrap, OnModuleDestroy {
         requestTimeout: 15000,
         connectionsCheckingInterval: 1000,
       },
-      (req, res) => {
-        void this.handle(req, res, scope, hosts).catch(() => {
-          if (!res.headersSent) this.reply(res, 500);
-          else res.destroy();
-        });
-      },
+      (req, res) =>
+        httpObservation(req, res, () => {
+          void this.handle(req, res, scope, hosts).catch(() => {
+            if (!res.headersSent) this.reply(res, 500);
+            else res.destroy();
+          });
+        }),
     );
     server.maxConnections = 16;
     this.server = server;

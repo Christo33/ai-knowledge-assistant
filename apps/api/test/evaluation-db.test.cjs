@@ -33,6 +33,8 @@ const config = {
   MCP_HTTP_ENABLED: 'false',
   P13_LOCAL_WRITES_ENABLED: 'false',
 };
+const verifyTelemetry = process.env.P17_VERIFY_TELEMETRY === 'true';
+if (verifyTelemetry) config.AKA_TRACE_EXPORTER = 'local';
 const password = randomUUID() + ' controlled verification passphrase';
 const email = 'bootstrap-' + randomUUID() + '@example.test';
 const rss = (pid) =>
@@ -66,6 +68,7 @@ test(
   async (t) => {
     const pg = new Pool({ connectionString: db, max: 2 });
     let child;
+    let output = '';
     async function stop() {
       if (child && child.exitCode === null && child.signalCode === null) {
         const done = once(child, 'exit');
@@ -80,7 +83,10 @@ test(
     const boot = async (extra = {}) => {
       child = spawn(process.execPath, ['dist/main.js'], {
         env: { ...config, ...extra },
-        stdio: ['ignore', 'ignore', 'pipe'],
+        stdio: ['ignore', verifyTelemetry ? 'pipe' : 'ignore', 'pipe'],
+      });
+      child.stdout?.on('data', (chunk) => {
+        output = (output + chunk).slice(-2_000_000);
       });
       let error = '';
       child.stderr.on('data', (data) => {
@@ -297,6 +303,111 @@ test(
       4,
     );
     assert.equal(full.security.criticalPassed, 6);
+    if (verifyTelemetry) {
+      await api('/monitoring/operations', { status: 401 });
+      await api('/monitoring/operations', { token, status: 403 });
+      await api('/monitoring/collections/' + scope + '/usage', {
+        token: outsider.token,
+        status: 404,
+      });
+      await api('/monitoring/collections/' + scope + '/usage?days=32', {
+        token,
+        status: 400,
+      });
+      const queryStart = performance.now();
+      const monitor = await api('/monitoring/operations', { token: platform });
+      const metricsMs = performance.now() - queryStart;
+      assert.ok(
+        monitor.process.rss > 0 &&
+          monitor.process.cpuUserUs > 0 &&
+          monitor.process.heapUsed > 0,
+      );
+      assert.ok(Object.keys(monitor.operations).length <= 16);
+      assert.ok(monitor.operations.postgres.count > 0);
+      const privateMarker = 'P17-injected-private-marker';
+      const injected = await fetch(base + '/health', {
+        headers: {
+          'x-request-id': privateMarker,
+          'x-aka-local-trace': privateMarker,
+        },
+      });
+      assert.match(injected.headers.get('x-request-id'), /^[a-f0-9-]{36}$/);
+      await injected.json();
+      await wait(600);
+      assert.ok(
+        !output.includes(privateMarker) &&
+          !output.includes(token) &&
+          !output.includes(password),
+      );
+      const records = output
+        .trim()
+        .split('\n')
+        .flatMap((line) => {
+          try {
+            return [JSON.parse(line)];
+          } catch {
+            return [];
+          }
+        });
+      const spans = records.filter((record) => record.event === 'trace.span');
+      for (const operation of [
+        'http',
+        'postgres',
+        'retrieval',
+        'graph.knowledge',
+        'graph.action',
+        'evaluation',
+        'mcp',
+        'security',
+      ]) {
+        assert.ok(
+          spans.some((span) => span.operation === operation),
+          operation,
+        );
+      }
+      assert.ok(
+        spans.some(
+          (span) =>
+            span.operation === 'retrieval' &&
+            spans.some(
+              (parent) =>
+                parent.spanId === span.parentSpanId &&
+                parent.traceId === span.traceId,
+            ),
+        ),
+      );
+      assert.ok(
+        spans.some(
+          (span) =>
+            span.operation === 'http' &&
+            spans.some(
+              (parent) =>
+                parent.operation === 'evaluation' &&
+                parent.spanId === span.parentSpanId,
+            ),
+        ),
+      );
+      assert.ok(
+        records.some(
+          (record) =>
+            record.event === 'request.finished' &&
+            spans.some(
+              (span) =>
+                span.spanId === record.spanId &&
+                span.traceId === record.traceId,
+            ),
+        ),
+      );
+      console.log(
+        'Observed P17 runtime sample:',
+        JSON.stringify({
+          process: monitor.process,
+          metricsMs,
+          exportedSpans: spans.length,
+          operations: Object.keys(monitor.operations),
+        }),
+      );
+    }
 
     const short = await makeRun({ maxCases: 1, mode: 'semantic' });
     const blocked = await finish(short);

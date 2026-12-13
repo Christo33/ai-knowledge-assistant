@@ -1,16 +1,27 @@
+import {
+  initializeTelemetry,
+  httpObservation,
+  shutdownTelemetry,
+  operationalLogger,
+} from './observability/telemetry';
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { AppModule } from './app.module';
-import { COLLECTIONS_AUTH_SCHEME } from './collections/collections-api-key.guard';
 
 async function bootstrap() {
   const port = Number(process.env.API_PORT ?? 4200);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('Invalid API_PORT');
   }
-  const app = await NestFactory.create(AppModule);
+  initializeTelemetry();
+  const { AppModule } = await import('./app.module.js');
+  const { COLLECTIONS_AUTH_SCHEME } =
+    await import('./collections/collections-api-key.guard.js');
+  const app = await NestFactory.create(AppModule, {
+    logger: operationalLogger,
+  });
+  app.use(httpObservation);
   app.setGlobalPrefix('api');
   app.enableCors({
     origin:
@@ -48,6 +59,8 @@ async function bootstrap() {
   await app.listen(port, '127.0.0.1');
 }
 bootstrap().catch((error: unknown) => {
-  console.error(error);
+  void error;
+  operationalLogger.error();
+  void shutdownTelemetry();
   process.exitCode = 1;
 });

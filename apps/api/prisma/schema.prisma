@@ -451,10 +451,21 @@ model SecurityReservation {
   inputTokens Int?
   outputTokens Int?
   totalTokens Int?
+  cachedTokens Int?
+  reasoningTokens Int?
+  model String? @db.VarChar(128)
+  usageSource String? @db.VarChar(24)
+  priceId String? @db.Uuid
+  price ProviderPrice? @relation(fields: [priceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "reservation_price_fk")
+  reservedCost Decimal? @db.Decimal(24, 12)
+  estimatedCost Decimal? @db.Decimal(24, 12)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([status, updatedAt])
   @@index([requestId])
+  @@index([userId, createdAt, id])
+  @@index([collectionId, createdAt, id])
+  @@index([createdAt, id])
   @@map("security_reservations")
 }
 
@@ -530,4 +541,42 @@ model EvaluationOutcome {
   detail Json
   @@id([runId, position])
   @@map("evaluation_outcomes")
+}
+
+model ProviderPrice {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider String @db.VarChar(16)
+  model String @db.VarChar(128)
+  currency String @default("USD") @db.Char(3)
+  inputPerMillion Decimal @db.Decimal(24, 12)
+  outputPerMillion Decimal @db.Decimal(24, 12)
+  requestFee Decimal @db.Decimal(24, 12)
+  effectiveAt DateTime
+  verifiedAt DateTime
+  verifiedBy String @db.VarChar(64)
+  sourceUrl String @db.VarChar(512)
+  inputLimit Int
+  outputLimit Int
+  reservations SecurityReservation[]
+  @@unique([provider, model, effectiveAt])
+  @@map("provider_prices")
+}
+
+model MonetaryPolicy {
+  scope String @db.VarChar(36)
+  period String @db.VarChar(8)
+  limit Decimal @db.Decimal(24, 12)
+  @@id([scope, period])
+  @@map("monetary_policies")
+}
+
+model MonetaryWarning {
+  scope String @db.VarChar(36)
+  period String @db.VarChar(8)
+  startsAt DateTime
+  threshold Int
+  createdAt DateTime @default(now())
+  @@id([scope, period, startsAt, threshold])
+  @@index([createdAt])
+  @@map("monetary_warnings")
 }

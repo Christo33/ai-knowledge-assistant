@@ -1,3 +1,4 @@
+import { Observed } from '../observability/telemetry';
 import { hasCredential } from '../security/content';
 import { SecurityService } from '../security/security.service';
 import {
@@ -368,6 +369,7 @@ export class EvaluationService {
     return { status: 'cancelled' };
   }
 
+  @Observed('evaluation')
   async advance(
     request: Request,
     collectionId: string,

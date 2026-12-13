@@ -1,3 +1,7 @@
+import {
+  initializeTelemetry,
+  shutdownTelemetry,
+} from '../observability/telemetry';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -13,6 +17,7 @@ import { McpModule } from './mcp.module';
 class StdioModule {}
 
 async function bootstrap() {
+  initializeTelemetry();
   if (process.env.MCP_STDIO_ENABLED !== 'true')
     throw new Error('stdio is disabled');
   const scope = readMcpScope(process.env);
@@ -30,6 +35,7 @@ async function bootstrap() {
       await server?.close();
     } finally {
       await app.close();
+      await shutdownTelemetry();
       process.stdin.pause();
     }
   };

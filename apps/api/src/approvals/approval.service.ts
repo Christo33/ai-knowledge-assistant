@@ -1,3 +1,4 @@
+import { Observed } from '../observability/telemetry';
 import { AccessService, actorOf } from '../auth/access.service';
 import { AuthService, Identity } from '../auth/auth.service';
 import {
@@ -532,6 +533,7 @@ export class ApprovalService implements OnModuleDestroy {
       .compile({ checkpointer: this.checkpoints.saver });
   }
 
+  @Observed('approval')
   private async runGraph(scope: Scope, row: TicketApproval, resume: boolean) {
     const config = {
       configurable: { thread_id: row.threadId },

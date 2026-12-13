@@ -1,3 +1,4 @@
+import { Observed } from '../observability/telemetry';
 import {
   Injectable,
   Logger,
@@ -41,6 +42,7 @@ export class DocumentWorker implements OnModuleInit, OnModuleDestroy {
     }, 1000).unref();
   }
 
+  @Observed('document.job')
   private async processOne() {
     const claim = await this.jobs.claim();
     if (!claim || this.shutdown.signal.aborted) return;

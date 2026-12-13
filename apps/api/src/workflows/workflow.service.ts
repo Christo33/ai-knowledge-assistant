@@ -1,3 +1,4 @@
+import { observed } from '../observability/telemetry';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons';
 import {
@@ -313,11 +314,21 @@ export class WorkflowService implements OnModuleInit, OnModuleDestroy {
 
   private compile(checkpointer?: BaseCheckpointSaver) {
     return new StateGraph(workflowState)
-      .addNode('route', (state) => this.route(state))
-      .addNode('knowledge', (state) => this.runStep('knowledge', state))
-      .addNode('research', (state) => this.runStep('research', state))
-      .addNode('action', (state) => this.runStep('action', state))
-      .addNode('finish', (state) => this.finish(state))
+      .addNode('route', (state) =>
+        observed('graph.route', () => this.route(state)),
+      )
+      .addNode('knowledge', (state) =>
+        observed('graph.knowledge', () => this.runStep('knowledge', state)),
+      )
+      .addNode('research', (state) =>
+        observed('graph.research', () => this.runStep('research', state)),
+      )
+      .addNode('action', (state) =>
+        observed('graph.action', () => this.runStep('action', state)),
+      )
+      .addNode('finish', (state) =>
+        observed('graph.finish', () => this.finish(state)),
+      )
       .addEdge(START, 'route')
       .addConditionalEdges('route', (state) => state.plan[0] ?? 'finish', [
         ...phases,
