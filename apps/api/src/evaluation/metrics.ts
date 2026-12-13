@@ -36,6 +36,36 @@ export function rankMetrics(
   );
 }
 
+export function rankEvidence(
+  hits: readonly { source: string; chunkIndex: number; content: string }[],
+  labels: readonly { source: string; quote: string; grade: number }[],
+) {
+  const chunks = new Set<string>();
+  const matched = new Set<number>();
+  const ranks: string[] = [];
+  for (const hit of hits) {
+    const key = hit.source + ':' + hit.chunkIndex;
+    if (chunks.has(key)) continue;
+    chunks.add(key);
+    const label = labels.findIndex(
+      (item, index) =>
+        !matched.has(index) &&
+        item.source === hit.source &&
+        hit.content.includes(item.quote),
+    );
+    if (label === -1) {
+      ranks.push('chunk-' + key);
+    } else {
+      matched.add(label);
+      ranks.push('label-' + label);
+    }
+  }
+  const relevance = new Map(
+    labels.map((label, index) => ['label-' + index, label.grade]),
+  );
+  return { matchingSpans: matched.size, scores: rankMetrics(ranks, relevance) };
+}
+
 export type RankedScores = NonNullable<ReturnType<typeof rankMetrics>>;
 export function aggregate(rows: RankedScores[]) {
   if (!rows.length) return null;

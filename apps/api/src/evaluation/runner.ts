@@ -7,7 +7,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { z } from 'zod';
 import { EvaluationCase, Manifest } from './evaluation.schema';
-import { rankMetrics } from './metrics';
+import { rankEvidence, rankMetrics } from './metrics';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 
@@ -387,21 +387,13 @@ export async function evaluate(
   test.labels.forEach(({ source, grade }) =>
     docLabels.set(source, Math.max(docLabels.get(source) ?? 0, grade)),
   );
-  const seen = new Set<number>();
-  const rankedSpans = parsed.data.hits.map((hit, index) => {
-    const label = test.labels.findIndex(
-      (item, i) =>
-        !seen.has(i) &&
-        sources.get(hit.documentId) === item.source &&
-        hit.content.includes(item.quote),
-    );
-    if (label < 0)
-      return 'chunk-' + evidence[index].source + ':' + hit.chunkIndex;
-    seen.add(label);
-    return 'label-' + label;
-  });
-  const labelRanks = new Map(
-    test.labels.map((item, i) => ['label-' + i, item.grade]),
+  const spans = rankEvidence(
+    parsed.data.hits.map((hit, index) => ({
+      source: evidence[index].source,
+      chunkIndex: hit.chunkIndex,
+      content: hit.content,
+    })),
+    test.labels,
   );
   const documentScores = rankMetrics(
     evidence.map((item) => item.source),
@@ -412,10 +404,10 @@ export async function evaluate(
     detail: {
       category: test.category,
       evidence,
-      matchingSpans: seen.size,
+      matchingSpans: spans.matchingSpans,
       expectedSpans: test.labels.length,
       documentScores,
-      evidenceScores: rankMetrics(rankedSpans, labelRanks),
+      evidenceScores: spans.scores,
     },
   };
 }

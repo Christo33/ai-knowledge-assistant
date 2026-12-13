@@ -121,3 +121,25 @@ test('baseline coverage distinguishes missing ranked and no-answer outcomes', ()
     retrievalCoverage([noAnswer]),
   );
 });
+
+test('duplicate chunk rows cannot credit a second span or occupy a rank', () => {
+  const { rankEvidence } = require('../dist/evaluation/metrics');
+  const labels = [
+    { source: 'a', quote: 'first span', grade: 3 },
+    { source: 'a', quote: 'second span', grade: 2 },
+  ];
+  const hit = {
+    source: 'a',
+    chunkIndex: 0,
+    content: 'first span and second span',
+  };
+  const duplicate = rankEvidence([hit, { ...hit }], labels);
+  assert.equal(duplicate.matchingSpans, 1);
+  assert.equal(duplicate.scores[3].recall, 0.5);
+  const distinct = rankEvidence(
+    [hit, { ...hit }, { ...hit, chunkIndex: 1, content: 'second span' }],
+    labels,
+  );
+  assert.equal(distinct.matchingSpans, 2);
+  assert.equal(distinct.scores[3].ndcg, 1);
+});
