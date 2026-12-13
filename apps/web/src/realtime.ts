@@ -24,6 +24,7 @@ export interface RealtimeOptions<T> {
   enabled?: boolean;
   reconnectAttempts?: number;
   pollMs?: number;
+  onInvalidation?: (event: Readonly<Record<string, unknown>>) => void;
 }
 
 export function useRealtimeResource<T>({
@@ -34,14 +35,17 @@ export function useRealtimeResource<T>({
   enabled = true,
   reconnectAttempts = 5,
   pollMs = 10_000,
+  onInvalidation,
 }: RealtimeOptions<T>) {
   const [data, setData] = useState<T>();
   const [transport, setTransport] = useState<'socket' | 'rest'>('rest');
   const [stale, setStale] = useState(true);
+  const [snapshotFailed, setSnapshotFailed] = useState(false);
   useEffect(() => {
     setData(undefined);
     setTransport('rest');
     setStale(true);
+    setSnapshotFailed(false);
     if (!enabled) return;
     const scope = { resource, collectionId };
     const attempts = Number.isInteger(reconnectAttempts)
@@ -98,10 +102,12 @@ export function useRealtimeResource<T>({
         const value = await snapshot(token, abort.signal);
         if (running && !abort.signal.aborted && version === generation) {
           setData(value);
+          setSnapshotFailed(false);
           setStale(false);
         }
       } catch {
-        if (running) {
+        if (running && !abort.signal.aborted) {
+          setSnapshotFailed(true);
           setData(undefined);
           setStale(true);
           retry = true;
@@ -166,8 +172,10 @@ export function useRealtimeResource<T>({
         candidate.type === 'resource.invalidated' &&
         candidate.collectionId === collectionId &&
         candidate.resource === resource
-      )
+      ) {
+        onInvalidation?.(candidate);
         invalidate();
+      }
     });
     const visible = () => {
       if (document.hidden) {
@@ -205,6 +213,7 @@ export function useRealtimeResource<T>({
     enabled,
     reconnectAttempts,
     pollMs,
+    onInvalidation,
   ]);
-  return { data, transport, stale };
+  return { data, transport, stale, snapshotFailed };
 }

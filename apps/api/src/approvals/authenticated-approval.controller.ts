@@ -37,6 +37,28 @@ export class AuthenticatedApprovalController {
     return this.approvals.propose(request, token, id, body, true);
   }
 
+  @Get('memory/conversations/:id/ticket-proposals')
+  @Header('Cache-Control', 'no-store')
+  @UserAccess()
+  own(
+    @Req() request: object,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('x-memory-session') token: string | undefined,
+    @Query('offset') input: unknown,
+  ) {
+    actorOf(request);
+    if (!token) throw new UnauthorizedException();
+    const offset = z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(1000)
+      .default(0)
+      .safeParse(input);
+    if (!offset.success) throw new BadRequestException();
+    return this.approvals.list(request, token, id, offset.data, true);
+  }
+
   @Get('collections/:collectionId/ticket-approvals')
   @Header('Cache-Control', 'no-store')
   @CollectionAccess('approve')

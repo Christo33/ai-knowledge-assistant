@@ -93,3 +93,7 @@ The opt-in authenticated Socket.IO gateway and React resource synchronization ho
 ## P19 implementation and verification
 
 Authenticated fetch SSE, durable execution admission, cancellation and REST status recovery are implemented. Local verification used actual PostgreSQL keyword retrieval and confirmed heartbeat, authorization, cancellation, disconnect and interrupted process recovery. Gemini and Groq native protocol implementations passed isolated fixtures. Hosted streaming, verified usage and billing, public HTTPS and full browser verification remain open. P16 acceptance and the separate Personal AI Assistant roadmap remain unchanged. [P19 setup and verification](P19_SETUP.md)
+
+## P20 implementation and verification
+
+The authenticated React workspace integrates collection retrieval, documents, private conversations, explicit workflows, approvals, read-only tickets, evaluation and monitoring. It uses the existing Socket.IO and authenticated SSE clients and preserves buffered provider output and authoritative REST recovery. Production business writes and external providers remain disabled. Chromium sandbox startup remains blocked, so desktop and mobile browser acceptance is pending. The P16 Precision@5 failure of 0.24 against 0.60, independently unreviewed labels, earlier browser and capacity backlog, and separate Personal AI Assistant roadmap remain unchanged. [P20 setup and verification](P20_SETUP.md)

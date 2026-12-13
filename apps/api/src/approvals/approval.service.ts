@@ -195,10 +195,20 @@ export class ApprovalService implements OnModuleDestroy {
     token: string,
     conversationId: string,
     offset: number,
+    authenticated = false,
   ) {
-    const scope = await this.scope(request, token, conversationId);
+    const scope = await this.scope(
+      request,
+      token,
+      conversationId,
+      authenticated,
+    );
     const rows = await this.db.ticketApproval.findMany({
-      where: { ...this.owner(scope), waiting: true },
+      where: {
+        ...this.owner(scope),
+        waiting: true,
+        proposerAuthSessionId: scope.actor?.sessionId,
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: 20,

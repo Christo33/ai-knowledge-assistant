@@ -418,6 +418,34 @@ test('persistent auth, scoped ownership, approval identity and actual read-only 
   await propose(viewer, viewerMemory, viewerConversation, 404);
   const own = await propose(approver, reviewerMemory, reviewerConversation);
   const first = await propose(editor, editorMemory, editorConversation);
+  const ownApprovalPath =
+    '/memory/conversations/' + editorConversation + '/ticket-proposals';
+  const owned = (
+    await call(ownApprovalPath, { token: editor.token, memory: editorMemory })
+  ).result;
+  assert.ok(owned.some((row) => row.id === first.id));
+  await call(ownApprovalPath, {
+    token: viewer.token,
+    memory: editorMemory,
+    expected: 401,
+  });
+  await call(ownApprovalPath, {
+    token: approver.token,
+    memory: reviewerMemory,
+    expected: 404,
+  });
+  assert.equal(
+    (
+      await call('/collections/' + scope + '/membership', {
+        token: viewer.token,
+      })
+    ).result.role,
+    'viewer',
+  );
+  await call('/collections/' + scope + '/membership', {
+    token: foreign.token,
+    expected: 404,
+  });
   const approvals = '/collections/' + scope + '/ticket-approvals';
   const decision = (actor, approval, expected = 201) =>
     call(approvals + '/' + approval + '/decision', {

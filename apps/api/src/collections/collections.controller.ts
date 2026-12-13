@@ -1,4 +1,6 @@
 import {
+  actorOf,
+  roles,
   CollectionAccess,
   evaluationProfile,
   PlatformAccess,
@@ -67,6 +69,29 @@ export class CollectionsController {
       take: limit,
       skip: offset,
     });
+  }
+
+  @Get(':id/membership')
+  @CollectionAccess('read', 'params', 'id')
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      required: ['role'],
+      properties: { role: { type: 'string', enum: roles.options } },
+    },
+  })
+  async membership(
+    @Req() request: object,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const userId = actorOf(request).id;
+    const membership = await this.prisma.db.collectionMembership.findUnique({
+      where: { collectionId_userId: { collectionId: id, userId } },
+      select: { role: true },
+    });
+    const parsed = roles.safeParse(membership?.role);
+    if (!parsed.success) throw new NotFoundException();
+    return { role: parsed.data };
   }
 
   @Get(':id')

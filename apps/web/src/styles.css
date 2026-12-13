@@ -1,0 +1,142 @@
+:root {
+  font-synthesis: none;
+}
+body {
+  margin: 0;
+}
+.workspace {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+}
+.topbar {
+  grid-column: 1/-1;
+  border-bottom: 1px solid rgba(120, 140, 155, 0.24);
+}
+.toolbar {
+  gap: 16px;
+}
+.brand,
+.signin-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.brand {
+  margin-right: auto;
+}
+.app-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: white;
+  background: #087d6f;
+  font-size: 24px;
+}
+.collection-select {
+  width: min(245px, 34vw);
+  min-width: 0;
+}
+.sidebar {
+  border-right: 1px solid rgba(120, 140, 155, 0.24);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 12px;
+}
+.sidebar-note {
+  padding: 12px;
+}
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 6px;
+}
+.nav .nav-link {
+  justify-content: flex-start;
+  padding: 10px 13px;
+  color: inherit;
+}
+.nav .nav-link[aria-current='page'] {
+  color: #087d6f;
+  background: rgba(12, 146, 123, 0.13);
+}
+.content {
+  width: min(1200px, 100%);
+  margin-inline: auto;
+  padding: 32px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.signin {
+  max-width: 480px;
+  padding: 24px;
+  margin: clamp(48px, 12vh, 145px) auto 0;
+}
+.signin-brand {
+  margin-bottom: 25px;
+}
+.skip {
+  position: fixed;
+  left: 8px;
+  top: -100px;
+  z-index: 1500;
+  background: white;
+  color: #07534b;
+  padding: 12px;
+}
+.skip:focus {
+  top: 8px;
+}
+:focus-visible {
+  outline: 2px solid #089885;
+  outline-offset: 3px;
+}
+a {
+  color: inherit;
+}
+@media (max-width: 899px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    display: none;
+  }
+  .content {
+    padding: 20px;
+  }
+}
+@media (max-width: 480px) {
+  .toolbar {
+    gap: 6px;
+    padding-inline: 8px !important;
+  }
+  .brand .app-mark {
+    display: none;
+  }
+  .brand p {
+    font-size: 0.82rem;
+    white-space: normal;
+    line-height: 1.1;
+  }
+  .collection-select {
+    width: 126px;
+  }
+  .content {
+    padding: 14px;
+  }
+  .signin {
+    padding: 16px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .nav .nav-link[aria-current='page'] {
+    color: #48b5a4;
+  }
+}
