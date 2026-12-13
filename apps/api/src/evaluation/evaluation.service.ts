@@ -24,7 +24,7 @@ import {
   Manifest,
   runSchema,
 } from './evaluation.schema';
-import { buildReport } from './report';
+import { buildReport, retrievalCoverage } from './report';
 import { evaluate, Outcome, RetryLater } from './runner';
 import { cutoffs } from './metrics';
 
@@ -553,6 +553,8 @@ export class EvaluationService {
       a.mode !== b.mode ||
       a.split !== b.split ||
       dataHash(a.config) !== dataHash(b.config) ||
+      dataHash(retrievalCoverage(a.outcomes)) !==
+        dataHash(retrievalCoverage(b.outcomes)) ||
       a.cursor !== a.total ||
       b.cursor !== b.total ||
       !a.finishedAt ||

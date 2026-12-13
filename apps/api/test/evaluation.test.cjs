@@ -65,3 +65,59 @@ test('unavailable scores stay null and failed critical assertions prevent accept
   assert.equal(report.security.leakageCases, 1);
   assert.equal(report.counts.executed, 1);
 });
+
+test('a blocked local case prevents acceptance while live-only blockers remain separate', () => {
+  const run = {
+    status: 'partial',
+    cursor: 3,
+    total: 3,
+    config: { thresholds: { precisionAt5: 0.2 } },
+  };
+  const passed = (caseId, detail) => ({
+    caseId,
+    status: 'passed',
+    latencyMs: 1,
+    detail,
+  });
+  const local = [
+    passed('retrieval', {
+      documentScores: rankMetrics(['a'], new Map([['a', 1]])),
+    }),
+    passed('scope', { assertion: 'cross_collection' }),
+  ];
+  const blocked = (reason) => ({
+    caseId: 'dependency',
+    status: 'blocked',
+    detail: { reason },
+    latencyMs: null,
+  });
+  assert.equal(buildReport(run, local).acceptance.local, 'BLOCKED');
+  assert.equal(
+    buildReport(run, [...local, blocked('scoped_mcp_configuration_missing')])
+      .acceptance.local,
+    'BLOCKED',
+  );
+  const report = buildReport(run, [
+    ...local,
+    blocked('live_capability_unavailable'),
+  ]);
+  assert.equal(report.acceptance.local, 'PASS');
+  assert.equal(report.acceptance.production, 'BLOCKED');
+});
+
+test('baseline coverage distinguishes missing ranked and no-answer outcomes', () => {
+  const { retrievalCoverage } = require('../dist/evaluation/report');
+  const ranked = {
+    caseId: 'r',
+    detail: { documentScores: {}, evidenceScores: {} },
+  };
+  const noAnswer = { caseId: 'n', detail: { emptyRetrieval: false } };
+  assert.deepEqual(retrievalCoverage([ranked, noAnswer]), [
+    ['r', true, true, false],
+    ['n', false, false, true],
+  ]);
+  assert.notDeepEqual(
+    retrievalCoverage([ranked]),
+    retrievalCoverage([noAnswer]),
+  );
+});

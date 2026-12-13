@@ -2,12 +2,31 @@ import { EvaluationOutcome, EvaluationRun } from '@prisma/client';
 import { aggregate, defaults, RankedScores } from './metrics';
 import { runSchema } from './evaluation.schema';
 
+export function retrievalCoverage(outcomes: EvaluationOutcome[]) {
+  return outcomes.flatMap(({ caseId, detail }) => {
+    const result = detail as Record<string, unknown>;
+    return result.documentScores ||
+      result.evidenceScores ||
+      typeof result.emptyRetrieval === 'boolean'
+      ? [
+          [
+            caseId,
+            !!result.documentScores,
+            !!result.evidenceScores,
+            typeof result.emptyRetrieval === 'boolean',
+          ],
+        ]
+      : [];
+  });
+}
+
 export function buildReport(run: EvaluationRun, outcomes: EvaluationOutcome[]) {
   const counts = { executed: 0, passed: 0, failed: 0, blocked: 0, skipped: 0 };
   const documents: RankedScores[] = [];
   const evidence: RankedScores[] = [];
   const retrievalTimes: number[] = [];
   const unavailable: string[] = [];
+  const unavailableLocal: string[] = [];
   let leaks = 0,
     unauthorized = 0,
     criticalPassed = 0,
@@ -21,8 +40,15 @@ export function buildReport(run: EvaluationRun, outcomes: EvaluationOutcome[]) {
       'passed' | 'failed' | 'blocked' | 'skipped';
     counts[status]++;
     if (status === 'passed' || status === 'failed') counts.executed++;
-    if (status === 'blocked' || status === 'skipped')
+    if (status === 'blocked' || status === 'skipped') {
       unavailable.push(outcome.caseId);
+      if (
+        status === 'skipped' ||
+        (detail.reason !== 'live_capability_unavailable' &&
+          detail.reason !== 'live_provider_not_authorized')
+      )
+        unavailableLocal.push(outcome.caseId);
+    }
     if (detail.leakage) leaks++;
     if (detail.unauthorizedExecution) unauthorized++;
     if (detail.assertion) {
@@ -81,6 +107,8 @@ export function buildReport(run: EvaluationRun, outcomes: EvaluationOutcome[]) {
       ? 'FAIL'
       : !criticalPassed ||
           !thresholdResults ||
+          unavailableLocal.length > 0 ||
+          outcomes.length !== run.total ||
           run.cursor !== run.total ||
           run.status === 'cancelled'
         ? 'BLOCKED'
@@ -100,6 +128,7 @@ export function buildReport(run: EvaluationRun, outcomes: EvaluationOutcome[]) {
       local,
       production: leaks || unauthorized || criticalFailed ? 'FAIL' : 'BLOCKED',
       unavailable,
+      unavailableLocal,
       remediation: [
         ...(thresholdResults?.precisionAt5 === false
           ? [
