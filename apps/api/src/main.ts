@@ -1,4 +1,10 @@
-import { json, type Request, type Response, type NextFunction } from 'express';
+import {
+  json,
+  static as staticFiles,
+  type Request,
+  type Response,
+  type NextFunction,
+} from 'express';
 import {
   initializeTelemetry,
   httpObservation,
@@ -23,6 +29,16 @@ async function bootstrap() {
     logger: operationalLogger,
   });
   app.use(httpObservation);
+  if (process.env.AKA_STATIC_WEB_ROOT) {
+    const web = staticFiles(process.env.AKA_STATIC_WEB_ROOT, {
+      redirect: false,
+    });
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.path === '/' || req.path.startsWith('/assets/'))
+        web(req, res, next);
+      else next();
+    });
+  }
   if (process.env.SSE_ENABLED === 'true') {
     const boundedJson = json({ limit: 8192, inflate: false });
     app.use(

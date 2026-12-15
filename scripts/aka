@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+umask 077
+mkdir -p .aka-runtime
+if [[ -L .aka-runtime || ! -O .aka-runtime ]]; then
+  echo 'Unsafe project runtime directory' >&2
+  exit 1
+fi
+chmod 700 .aka-runtime
+exec flock -w 5 --close .aka-runtime/lock node scripts/lifecycle.mjs "$@"

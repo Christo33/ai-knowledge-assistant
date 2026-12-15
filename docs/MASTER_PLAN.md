@@ -97,3 +97,7 @@ Authenticated fetch SSE, durable execution admission, cancellation and REST stat
 ## P20 implementation and verification
 
 The authenticated React workspace integrates collection retrieval, documents, private conversations, explicit workflows, approvals, read-only tickets, evaluation and monitoring. It uses the existing Socket.IO and authenticated SSE clients and preserves buffered provider output and authoritative REST recovery. Production business writes and external providers remain disabled. Chromium sandbox startup remains blocked, so desktop and mobile browser acceptance is pending. The P16 Precision@5 failure of 0.24 against 0.60, independently unreviewed labels, earlier browser and capacity backlog, and separate Personal AI Assistant roadmap remain unchanged. [P20 setup and verification](P20_SETUP.md)
+
+## P21 implementation and verification
+
+Local execution profiles, lifecycle commands and configurable ports were verified on Cloud Linux. Disposable PostgreSQL benchmarks observed fewer idle ingestion claim cycles and measured local WebSocket and SSE admissions up to 50 and 10 respectively. Request latency and memory results were mixed. The configured database cgroup limits were not enforced by the verification daemon. Target WSL2, sustained load, hosted providers and browser acceptance remain open. Existing migrations, collections, acceptance history and the separate Personal AI Assistant roadmap remain unchanged. [P21 setup and measurements](P21_SETUP.md)

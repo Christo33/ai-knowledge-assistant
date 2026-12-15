@@ -28,6 +28,7 @@ import {
   CollectionsApiKeyGuard,
 } from '../collections/collections-api-key.guard';
 import { DocumentsService } from './documents.service';
+import { DocumentWorker } from './document-worker';
 import { MAX_FILE_BYTES } from './ingestion-limits';
 
 @Injectable()
@@ -47,7 +48,10 @@ class UploadSlots implements NestInterceptor {
 @UseGuards(CollectionsApiKeyGuard)
 @Controller('collections/:collectionId/documents')
 export class DocumentsController {
-  constructor(private readonly documents: DocumentsService) {}
+  constructor(
+    private readonly documents: DocumentsService,
+    private readonly worker: DocumentWorker,
+  ) {}
 
   @Post()
   @CollectionAccess('documents')
@@ -72,7 +76,9 @@ export class DocumentsController {
     @UploadedFile() file?: Express.Multer.File,
   ) {
     await recheckCollection(request, collectionId, 'documents');
-    return this.documents.create(collectionId, file);
+    const document = await this.documents.create(collectionId, file);
+    this.worker.wake();
+    return document;
   }
 
   @Get()
@@ -106,7 +112,9 @@ export class DocumentsController {
     @Param('documentId', ParseUUIDPipe) documentId: string,
   ) {
     await recheckCollection(request, collectionId, 'documents');
-    return this.documents.retry(collectionId, documentId);
+    const document = await this.documents.retry(collectionId, documentId);
+    this.worker.wake();
+    return document;
   }
 
   @Delete(':documentId')

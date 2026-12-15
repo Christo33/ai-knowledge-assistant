@@ -15,3 +15,4 @@ storage/
 *.db
 *.sqlite
 *.sqlite3
+.aka-runtime/

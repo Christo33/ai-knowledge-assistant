@@ -26,7 +26,11 @@ export class EmbeddingWorker implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (process.env.DATABASE_URL && this.registry.config.models.length)
+    if (
+      process.env.DATABASE_URL &&
+      process.env.EMBEDDING_WORKER_PAUSED !== 'true' &&
+      this.registry.config.models.length
+    )
       this.schedule();
   }
 
